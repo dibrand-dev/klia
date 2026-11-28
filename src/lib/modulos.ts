@@ -16,6 +16,22 @@ export function puedeAcceder(moduloId: string, plan: string, modulos: ModuloConf
   return m.planes.includes(plan)
 }
 
+// Atajo para endpoints que solo necesitan un sí/no sobre un módulo puntual
+// para el terapeuta efectivo (nunca el colaborador) — resuelve plan +
+// modulos_config y llama a puedeAcceder. Pensado para rutas que todavía no
+// tenían ningún chequeo de plan (informes, atenciones, nota de voz).
+export async function tieneAccesoModulo(
+  supabase: SupabaseClient,
+  moduloId: string,
+  terapeutaId: string,
+): Promise<boolean> {
+  const [{ data: profile }, modulos] = await Promise.all([
+    supabase.from('profiles').select('plan').eq('id', terapeutaId).maybeSingle(),
+    getModulosConfig(supabase),
+  ])
+  return puedeAcceder(moduloId, profile?.plan ?? '', modulos)
+}
+
 // Fail-closed para 'tipos_turno' — a diferencia de puedeAcceder (que deja pasar
 // si el módulo no existe en modulos_config, pensado para features viejas sin
 // fila propia), si esta fila falta, está inactiva, o la lectura falla, se

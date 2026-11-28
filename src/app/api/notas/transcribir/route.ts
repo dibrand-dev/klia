@@ -1,12 +1,23 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { getEffectiveTerapeutaIdServer } from '@/lib/auth/getEffectiveTerapeutaId'
+import { tieneAccesoModulo } from '@/lib/modulos'
 
 export const runtime = 'nodejs'
 
 export async function POST(request: NextRequest) {
   const supabase = createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'No autenticado' }, { status: 401 })
+  // getEffectiveTerapeutaIdServer en vez de supabase.auth.getUser(): para un
+  // profesional sin colaboradora, terapeutaId === su propio user.id (mismo
+  // comportamiento de siempre). Para una colaboradora, resuelve el plan del
+  // profesional principal, nunca el propio — el gate de abajo tiene que
+  // mirar el plan de quien es dueño de la cuenta, no de quien está tipeando.
+  const efectivo = await getEffectiveTerapeutaIdServer(supabase)
+  if (!efectivo) return NextResponse.json({ error: 'No autenticado' }, { status: 401 })
+
+  if (!(await tieneAccesoModulo(supabase, 'nota_voz', efectivo.terapeutaId))) {
+    return NextResponse.json({ error: 'plan_no_incluye_modulo', modulo: 'nota_voz' }, { status: 403 })
+  }
 
   const formData = await request.formData()
   const audio = formData.get('audio') as Blob | null

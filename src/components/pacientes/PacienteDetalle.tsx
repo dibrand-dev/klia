@@ -6,6 +6,7 @@ import PhoneInput from 'react-phone-number-input'
 import 'react-phone-number-input/style.css'
 import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
+import Link from 'next/link'
 import { format, parseISO, differenceInYears } from 'date-fns'
 import { es } from 'date-fns/locale'
 import { createClient } from '@/lib/supabase/client'
@@ -19,6 +20,7 @@ import FirmaUploader from '@/components/ui/FirmaUploader'
 import MonedaSelector from '@/components/ui/MonedaSelector'
 import MontoInput from '@/components/ui/MontoInput'
 import FechaNacimientoInput from '@/components/ui/FechaNacimientoInput'
+import { parseLimitePacientesError, mensajeLimitePacientes } from '@/lib/limite-pacientes'
 import { type Moneda, formatearMonto, parsearMontoInput, formatearMontoInputInicial } from '@/lib/monedas'
 import { calcularDeudaMes, resolverPoliticaInasistencia } from '@/lib/deuda'
 import ArchivosTab from './ArchivosTab'
@@ -150,6 +152,7 @@ export default function PacienteDetalle({
   const [checkingSeriesActivas, setCheckingSeriesActivas] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [limiteAlcanzado, setLimiteAlcanzado] = useState(false)
 
   const planesDisponibles = PLANES_POR_OS[form.obra_social] ?? []
 
@@ -215,6 +218,7 @@ export default function PacienteDetalle({
     e.preventDefault()
     setLoading(true)
     setError(null)
+    setLimiteAlcanzado(false)
     const supabase = createClient()
     const datosContacto = {
       nombre: form.nombre,
@@ -270,7 +274,13 @@ export default function PacienteDetalle({
       dbError = error
     }
     if (dbError) {
-      setError('Error al guardar los cambios. Intentá de nuevo.')
+      const limite = parseLimitePacientesError(dbError)
+      if (limite) {
+        setError(mensajeLimitePacientes(limite))
+        setLimiteAlcanzado(true)
+      } else {
+        setError('Error al guardar los cambios. Intentá de nuevo.')
+      }
       setLoading(false)
       return
     }
@@ -396,6 +406,12 @@ export default function PacienteDetalle({
         {error && (
           <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm">
             {error}
+            {limiteAlcanzado && (
+              <>
+                {' '}
+                <Link href="/planes" className="underline font-semibold">Ver planes</Link>
+              </>
+            )}
           </div>
         )}
 

@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { serviceClient } from '@/lib/supabase/service'
+import { normalizarDni, normalizarNombre, normalizarEmail, escaparIlike, elegirPacienteExistente } from '@/lib/pacientes/duplicados'
+import { excedeLimitePacientes } from '@/lib/limite-pacientes'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -46,6 +48,51 @@ export async function POST(req: NextRequest) {
 
   if (!reserva.email) {
     return NextResponse.json({ error: 'No se pudo determinar el email del paciente' }, { status: 500 })
+  }
+
+  // Tope de pacientes — chequeo previo, sin escribir nada, antes de generar
+  // la preferencia de pago (nunca se le cobra al paciente si no va a haber
+  // lugar). Mismo criterio de dedupe que booking/crear: busca por email y,
+  // si no matchea, por DNI — determina si esta reserva implica un paciente
+  // nuevo o una reactivación.
+  const dniReserva = normalizarDni(reserva.dni)
+  const emailNormalizado = normalizarEmail(reserva.email) ?? ''
+  const { data: existentes } = await db
+    .from('pacientes')
+    .select('id, nombre, apellido, activo, created_at, dni')
+    .eq('terapeuta_id', reserva.terapeuta_id)
+    .ilike('email', escaparIlike(emailNormalizado))
+
+  let existing = elegirPacienteExistente(existentes ?? [], reserva.nombre, reserva.apellido, dniReserva)
+
+  if (!existing && dniReserva) {
+    const { data: porDni } = await db
+      .from('pacientes')
+      .select('id, nombre, apellido, activo, created_at, dni')
+      .eq('terapeuta_id', reserva.terapeuta_id)
+      .not('dni', 'is', null)
+
+    const nombreBuscado = normalizarNombre(reserva.nombre)
+    const apellidoBuscado = normalizarNombre(reserva.apellido)
+    existing = (porDni ?? [])
+      .slice()
+      .sort((a, b) => a.created_at.localeCompare(b.created_at))
+      .find((p) =>
+        normalizarDni(p.dni) === dniReserva
+        && normalizarNombre(p.nombre) === nombreBuscado
+        && normalizarNombre(p.apellido) === apellidoBuscado
+      ) ?? null
+  }
+
+  const esNuevoOReactivacion = !existing || !existing.activo
+  if (esNuevoOReactivacion) {
+    const limite = await excedeLimitePacientes(db, reserva.terapeuta_id)
+    if (limite) {
+      return NextResponse.json(
+        { error: 'limite_pacientes_alcanzado', mensaje: 'El profesional alcanzó el límite de pacientes de su plan. Por favor, contactalo directamente para coordinar tu turno.' },
+        { status: 409 },
+      )
+    }
   }
 
   // El turno todavía no existe (se crea recién si el pago se aprueba), así

@@ -2,7 +2,9 @@
 
 import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
+import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
+import { parseLimitePacientesError, mensajeLimitePacientes } from '@/lib/limite-pacientes'
 import { PAISES, PLANES_POR_OS } from '@/lib/data/salud-ar'
 import type { ProfesionalObraSocial } from '@/types/database'
 import MonedaSelector from '@/components/ui/MonedaSelector'
@@ -72,6 +74,7 @@ export default function NuevoPacienteForm({ terapeutaId, obrasSociales = [], pro
   const [medicaciones, setMedicaciones] = useState<MedicacionForm[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [limiteAlcanzado, setLimiteAlcanzado] = useState(false)
   const [toast, setToast] = useState<{ msg: string; type: 'success' | 'error' } | null>(null)
   const actionBarRef = useRef<HTMLDivElement>(null)
   const { cie10, cargarCie10 } = useCie10()
@@ -187,6 +190,7 @@ export default function NuevoPacienteForm({ terapeutaId, obrasSociales = [], pro
 
     setLoading(true)
     setError(null)
+    setLimiteAlcanzado(false)
 
     try {
       const supabase = createClient()
@@ -251,7 +255,13 @@ export default function NuevoPacienteForm({ terapeutaId, obrasSociales = [], pro
 
       if (dbError || !newPacienteId) {
         console.error('Supabase insert error:', dbError)
-        setError('Error al guardar el paciente. Intentá de nuevo.')
+        const limite = parseLimitePacientesError(dbError)
+        if (limite) {
+          setError(mensajeLimitePacientes(limite))
+          setLimiteAlcanzado(true)
+        } else {
+          setError('Error al guardar el paciente. Intentá de nuevo.')
+        }
         setLoading(false)
         return
       }
@@ -383,6 +393,12 @@ export default function NuevoPacienteForm({ terapeutaId, obrasSociales = [], pro
           {error && (
             <div style={{ background: '#FFF4F2', border: '1px solid var(--coral-bg)', color: 'var(--coral-hover)', padding: '12px 14px', borderRadius: 'var(--radius-sm)', fontSize: 14 }}>
               {error}
+              {limiteAlcanzado && (
+                <>
+                  {' '}
+                  <Link href="/planes" style={{ color: 'inherit', fontWeight: 600, textDecoration: 'underline' }}>Ver planes</Link>
+                </>
+              )}
             </div>
           )}
 

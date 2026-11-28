@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { format, parseISO, differenceInDays } from 'date-fns'
 import { es } from 'date-fns/locale'
@@ -10,6 +11,7 @@ const NOMBRE_PLAN: Record<string, string> = {
   profesional: 'Profesional',
   premium: 'Premium',
   bonificado: 'Bonificado',
+  gratis: 'Gratis',
 }
 
 type Profile = {
@@ -45,6 +47,7 @@ export default function SuscripcionPortal({
   suscripcion: Suscripcion
   codigoDescuento?: { colegioNombre: string; porcentaje: number } | null
 }) {
+  const router = useRouter()
   const [confirmando, setConfirmando] = useState(false)
   const [cancelando, setCancelando] = useState(false)
   const [cancelado, setCancelado] = useState(false)
@@ -55,16 +58,37 @@ export default function SuscripcionPortal({
   const [codigoLoading, setCodigoLoading] = useState(false)
   const [codigoError, setCodigoError] = useState<string | null>(null)
   const [codigoAplicadoLocal, setCodigoAplicadoLocal] = useState<number | null>(null)
+  const [planGratisActivado, setPlanGratisActivado] = useState(false)
 
   async function handleAplicarCodigo() {
     if (!codigoInput.trim()) return
     setCodigoLoading(true)
     setCodigoError(null)
     try {
+      const codigo = codigoInput.trim()
+
+      // Primero como código de plan (ej. plan Gratis) — si no es un código de
+      // plan válido (codigo_invalido), se reintenta como código de descuento
+      // institucional, que es el caso más común en esta pantalla.
+      const resPlan = await fetch('/api/codigo-plan/canjear', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ codigo }),
+      })
+      const dataPlan = await resPlan.json() as { ok?: boolean; error?: string; codigo_error?: string }
+      if (resPlan.ok && dataPlan.ok) {
+        setPlanGratisActivado(true)
+        router.refresh()
+        return
+      }
+      if (dataPlan.codigo_error && dataPlan.codigo_error !== 'codigo_invalido') {
+        throw new Error(dataPlan.error ?? 'No se pudo canjear el código.')
+      }
+
       const res = await fetch('/api/codigo-descuento/aplicar', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ codigo: codigoInput.trim() }),
+        body: JSON.stringify({ codigo }),
       })
       const data = await res.json() as { ok?: boolean; porcentaje_descuento?: number; error?: string }
       if (!res.ok || !data.ok) throw new Error(data.error ?? 'No se pudo aplicar el código.')
@@ -112,6 +136,36 @@ export default function SuscripcionPortal({
             Tu acceso fue otorgado por el equipo de KLIA. Para consultas escribí a{' '}
             <a href="mailto:hola@klia.com.ar" className="text-primary underline">hola@klia.com.ar</a>
           </p>
+        </div>
+      </div>
+    )
+  }
+
+  // ── Plan gratis ──────────────────────────────────────────────────────────
+  if (profile.plan === 'gratis') {
+    return (
+      <div className="space-y-4">
+        <div className="bg-white rounded-2xl border border-outline-variant/20 shadow-sm p-6 space-y-3">
+          <p className="font-semibold text-on-surface">Plan actual</p>
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-lg font-bold text-on-surface">Plan Gratis</p>
+              <p className="text-sm text-on-surface-variant">$0 / mes</p>
+            </div>
+            <span className="flex items-center gap-1.5 text-sm font-medium text-green-700 bg-green-50 px-3 py-1 rounded-full shrink-0">
+              <span className="material-symbols-outlined text-base" style={{ fontVariationSettings: "'FILL' 1" }}>check_circle</span>
+              Activo
+            </span>
+          </div>
+          <p className="text-sm text-on-surface-variant">
+            Tenés acceso a Agenda, Pacientes y Sedes sin costo, con un límite de pacientes activos. Para cobros, facturación a obras sociales, nota de voz y más, pasá a un plan pago.
+          </p>
+          <Link
+            href="/planes"
+            className="inline-block mt-2 px-5 py-2.5 bg-primary text-white rounded-xl text-sm font-semibold hover:bg-primary/90 transition-colors"
+          >
+            Ver planes y contratar
+          </Link>
         </div>
       </div>
     )
@@ -235,7 +289,9 @@ export default function SuscripcionPortal({
       {/* Código de descuento institucional */}
       <div className="bg-white rounded-2xl border border-outline-variant/20 shadow-sm p-6 space-y-3">
         <p className="font-semibold text-on-surface">Código de descuento</p>
-        {codigoDescuento ? (
+        {planGratisActivado ? (
+          <p className="text-sm font-medium text-green-700">✓ Plan Gratis activado</p>
+        ) : codigoDescuento ? (
           <p className="text-sm text-on-surface-variant">
             Tenés aplicado un descuento del <strong>{codigoDescuento.porcentaje}%</strong> por convenio con{' '}
             <strong>{codigoDescuento.colegioNombre}</strong>.

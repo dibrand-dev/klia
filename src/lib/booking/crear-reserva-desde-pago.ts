@@ -3,9 +3,10 @@ import { finalizarReservaConfirmada, type MedioPago, type DatosPago } from '@/li
 import { isSlotAvailable } from '@/lib/booking/slot-disponible'
 import { normalizarEmail, normalizarNombre, normalizarDni, escaparIlike, elegirPacienteExistente } from '@/lib/pacientes/duplicados'
 import { enviarEmail } from '@/lib/brevo'
-import { emailSobreturnoReservaPublica } from '@/lib/email-templates'
+import { emailSobreturnoReservaPublica, emailLimitePacientesReservaPublica } from '@/lib/email-templates'
 import { zonedDateArgentina, formatFechaHoraArgentina } from '@/lib/timezone'
 import { serviceClient } from '@/lib/supabase/service'
+import { parseLimitePacientesError, yaAvisoLimitePacientesReciente } from '@/lib/limite-pacientes'
 
 export type ReservaPendientePago = {
   hash: string
@@ -28,6 +29,14 @@ export type ReservaPendientePago = {
   turno_id: string | null
 }
 
+export type ResultadoPaciente = {
+  pacienteId: string | null
+  // true cuando el fallo es específicamente el trigger de tope de pacientes
+  // (SQLSTATE P0001, ver limite-pacientes.ts) — el caller lo distingue de
+  // cualquier otro error de DB para responder 409 en vez de 500.
+  limiteAlcanzado: boolean
+}
+
 // Compartido entre crearReservaDesdePago y confirmar-transferencia — mismo
 // dedupe que booking/crear (paso 3), pero a partir de los datos ya guardados
 // en reservas_pendientes_pago en vez de los del body del request original.
@@ -36,7 +45,7 @@ export type ReservaPendientePago = {
 export async function crearOReusarPacienteDesdeReserva(
   db: ReturnType<typeof serviceClient>,
   reserva: Pick<ReservaPendientePago, 'terapeuta_id' | 'nombre' | 'apellido' | 'email' | 'telefono' | 'dni' | 'fecha_nacimiento' | 'whatsapp_opt_in' | 'tipo_turno' | 'tipo_turno_id'>,
-): Promise<string | null> {
+): Promise<ResultadoPaciente> {
   const emailNormalizado = normalizarEmail(reserva.email) ?? ''
   const { data: existentes } = await db
     .from('pacientes')
@@ -79,9 +88,13 @@ export async function crearOReusarPacienteDesdeReserva(
       patch.whatsapp_opt_in_origen = 'reserva_publica'
     }
     if (Object.keys(patch).length > 0) {
-      await db.from('pacientes').update(patch).eq('id', existing.id)
+      const { error: updateErr } = await db.from('pacientes').update(patch).eq('id', existing.id)
+      if (updateErr) {
+        console.error('[crearOReusarPacienteDesdeReserva] Error al reactivar/actualizar paciente:', updateErr)
+        return { pacienteId: null, limiteAlcanzado: !!parseLimitePacientesError(updateErr) }
+      }
     }
-    return existing.id
+    return { pacienteId: existing.id, limiteAlcanzado: false }
   }
 
   const { data: newPaciente, error: pacErr } = await db
@@ -103,9 +116,9 @@ export async function crearOReusarPacienteDesdeReserva(
 
   if (pacErr || !newPaciente) {
     console.error('[crearOReusarPacienteDesdeReserva] Error al crear paciente:', pacErr)
-    return null
+    return { pacienteId: null, limiteAlcanzado: !!parseLimitePacientesError(pacErr) }
   }
-  return newPaciente.id
+  return { pacienteId: newPaciente.id, limiteAlcanzado: false }
 }
 
 export type ReservaDesdePagoResultado = {
@@ -115,10 +128,16 @@ export type ReservaDesdePagoResultado = {
   duracionMin: number | null
   googleEventId: string | null
   meetLink: string | null
+  // true solo en el caso puntual de "el pago ya se aprobó pero el profesional
+  // está en el tope de pacientes de su plan" — el caller (booking/confirmar)
+  // lo distingue de cualquier otro fallo para responder con el mensaje
+  // específico de "tu pago quedó registrado" en vez de un 500 genérico.
+  limitePacientesAlcanzado: boolean
 }
 
 const VACIO: ReservaDesdePagoResultado = {
   turnoId: null, terapeutaId: null, fechaHora: null, duracionMin: null, googleEventId: null, meetLink: null,
+  limitePacientesAlcanzado: false,
 }
 
 async function avisarSobreturno(db: ReturnType<typeof serviceClient>, reserva: ReservaPendientePago) {
@@ -139,6 +158,39 @@ async function avisarSobreturno(db: ReturnType<typeof serviceClient>, reserva: R
     })
   } catch (e) {
     console.error('[crearReservaDesdePago] Error al avisar sobreturno al profesional:', e)
+  }
+}
+
+async function avisarLimitePacientes(db: ReturnType<typeof serviceClient>, reserva: ReservaPendientePago, pago: DatosPago) {
+  if (await yaAvisoLimitePacientesReciente(db, reserva.terapeuta_id)) return
+  const { data: prof } = await db.from('profiles').select('email, nombre, apellido').eq('id', reserva.terapeuta_id).maybeSingle()
+  if (!prof?.email) return
+  try {
+    const fecha = formatFechaHoraArgentina(reserva.fecha_hora, 'fecha')
+    const hora = formatFechaHoraArgentina(reserva.fecha_hora, 'hora')
+    const asunto = 'No pudimos confirmar un turno por tope de pacientes'
+    const htmlContent = emailLimitePacientesReservaPublica({
+      pacienteNombre: `${reserva.nombre} ${reserva.apellido}`,
+      fecha,
+      hora,
+      monto: pago?.monto ?? reserva.monto,
+      moneda: pago?.moneda ?? reserva.moneda,
+    })
+    const { messageId } = await enviarEmail({
+      destinatario: prof.email,
+      nombreDestinatario: `${prof.nombre} ${prof.apellido}`,
+      asunto,
+      htmlContent,
+    })
+    await db.from('email_log').insert({
+      terapeuta_id: reserva.terapeuta_id,
+      tipo: 'limite_pacientes',
+      asunto,
+      brevo_message_id: messageId,
+      destinatario_email: prof.email,
+    })
+  } catch (e) {
+    console.error('[crearReservaDesdePago] Error al avisar límite de pacientes al profesional:', e)
   }
 }
 
@@ -195,14 +247,22 @@ export async function crearReservaDesdePago(
       duracionMin: turnoExistente?.duracion_min ?? null,
       googleEventId: turnoExistente?.google_event_id ?? null,
       meetLink: turnoExistente?.meet_link ?? null,
+      limitePacientesAlcanzado: false,
     }
   }
 
   const reserva = reclamadas[0] as ReservaPendientePago
 
   // 1) Crear/reusar paciente
-  const pacienteId = await crearOReusarPacienteDesdeReserva(db, reserva)
-  if (!pacienteId) return VACIO
+  const resultadoPaciente = await crearOReusarPacienteDesdeReserva(db, reserva)
+  if (!resultadoPaciente.pacienteId) {
+    if (resultadoPaciente.limiteAlcanzado) {
+      await avisarLimitePacientes(db, reserva, pago)
+      return { ...VACIO, limitePacientesAlcanzado: true }
+    }
+    return VACIO
+  }
+  const pacienteId = resultadoPaciente.pacienteId
 
   // 2) Re-chequear disponibilidad — pudo pasar tiempo entre crear la reserva
   // y que el pago se apruebe. Si ya no está libre, el turno se crea igual
@@ -277,5 +337,6 @@ export async function crearReservaDesdePago(
     duracionMin: reserva.duracion_min,
     googleEventId,
     meetLink,
+    limitePacientesAlcanzado: false,
   }
 }

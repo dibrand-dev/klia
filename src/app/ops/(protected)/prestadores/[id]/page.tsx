@@ -20,9 +20,10 @@ const TIPO_EMAIL_LABEL: Record<EmailLog['tipo'], string> = {
   bloqueada: 'Cuenta bloqueada',
   inactividad: 'Aviso de inactividad',
   confirmacion_turno: 'Confirmación de turno (paciente)',
+  limite_pacientes: 'Límite de pacientes alcanzado',
 }
 
-const ORDEN_TIPO_EMAIL: EmailLog['tipo'][] = ['trial_d7', 'trial_d14', 'trial_d3', 'trial_d1', 'inactividad', 'bloqueada', 'confirmacion_turno']
+const ORDEN_TIPO_EMAIL: EmailLog['tipo'][] = ['trial_d7', 'trial_d14', 'trial_d3', 'trial_d1', 'inactividad', 'bloqueada', 'confirmacion_turno', 'limite_pacientes']
 
 export default async function PrestadorDetallePage({
   params,

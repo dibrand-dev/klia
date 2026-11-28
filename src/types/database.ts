@@ -32,7 +32,7 @@ export type Database = {
           provincia_consultorio: string | null
           codigo_descuento_id: string | null
           codigo_aplicado_fecha: string | null
-          plan: 'esencial' | 'profesional' | 'premium' | 'bonificado'
+          plan: 'esencial' | 'profesional' | 'premium' | 'bonificado' | 'gratis'
           estado_cuenta: 'trial' | 'activa' | 'bloqueada' | 'cancelada'
           trial_inicio: string
           trial_fin: string
@@ -115,7 +115,7 @@ export type Database = {
           provincia_consultorio?: string | null
           codigo_descuento_id?: string | null
           codigo_aplicado_fecha?: string | null
-          plan?: 'esencial' | 'profesional' | 'premium' | 'bonificado'
+          plan?: 'esencial' | 'profesional' | 'premium' | 'bonificado' | 'gratis'
           estado_cuenta?: 'trial' | 'activa' | 'bloqueada' | 'cancelada'
           trial_inicio?: string
           trial_fin?: string
@@ -198,7 +198,7 @@ export type Database = {
           provincia_consultorio?: string | null
           codigo_descuento_id?: string | null
           codigo_aplicado_fecha?: string | null
-          plan?: 'esencial' | 'profesional' | 'premium' | 'bonificado'
+          plan?: 'esencial' | 'profesional' | 'premium' | 'bonificado' | 'gratis'
           estado_cuenta?: 'trial' | 'activa' | 'bloqueada' | 'cancelada'
           trial_inicio?: string
           trial_fin?: string
@@ -1467,7 +1467,7 @@ export type Database = {
         Row: {
           id: string
           terapeuta_id: string
-          tipo: 'trial_d7' | 'trial_d14' | 'trial_d3' | 'trial_d1' | 'bloqueada' | 'inactividad' | 'confirmacion_turno'
+          tipo: 'trial_d7' | 'trial_d14' | 'trial_d3' | 'trial_d1' | 'bloqueada' | 'inactividad' | 'confirmacion_turno' | 'limite_pacientes'
           asunto: string
           brevo_message_id: string | null
           enviado_at: string
@@ -1479,7 +1479,7 @@ export type Database = {
         Insert: {
           id?: string
           terapeuta_id: string
-          tipo: 'trial_d7' | 'trial_d14' | 'trial_d3' | 'trial_d1' | 'bloqueada' | 'inactividad' | 'confirmacion_turno'
+          tipo: 'trial_d7' | 'trial_d14' | 'trial_d3' | 'trial_d1' | 'bloqueada' | 'inactividad' | 'confirmacion_turno' | 'limite_pacientes'
           asunto: string
           brevo_message_id?: string | null
           enviado_at?: string
@@ -1491,7 +1491,7 @@ export type Database = {
         Update: {
           id?: string
           terapeuta_id?: string
-          tipo?: 'trial_d7' | 'trial_d14' | 'trial_d3' | 'trial_d1' | 'bloqueada' | 'inactividad' | 'confirmacion_turno'
+          tipo?: 'trial_d7' | 'trial_d14' | 'trial_d3' | 'trial_d1' | 'bloqueada' | 'inactividad' | 'confirmacion_turno' | 'limite_pacientes'
           asunto?: string
           brevo_message_id?: string | null
           enviado_at?: string
@@ -1985,6 +1985,42 @@ export type Database = {
             referencedColumns: ['id']
           },
         ]
+      }
+      codigos_plan: {
+        Row: {
+          id: string
+          codigo: string
+          plan_slug: string
+          vence_en: string | null
+          usos_maximos: number | null
+          usos_actuales: number
+          activo: boolean
+          nota: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          codigo: string
+          plan_slug: string
+          vence_en?: string | null
+          usos_maximos?: number | null
+          usos_actuales?: number
+          activo?: boolean
+          nota?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          codigo?: string
+          plan_slug?: string
+          vence_en?: string | null
+          usos_maximos?: number | null
+          usos_actuales?: number
+          activo?: boolean
+          nota?: string | null
+          created_at?: string
+        }
+        Relationships: []
       }
       plan_funcionalidades: {
         Row: {
@@ -3185,6 +3221,7 @@ export type RegistroEspecialidad = Database['public']['Tables']['registros_espec
 export type EmailLog = Database['public']['Tables']['email_log']['Row']
 export type Colegio = Database['public']['Tables']['colegios']['Row']
 export type CodigoDescuento = Database['public']['Tables']['codigos_descuento']['Row']
+export type CodigoPlan = Database['public']['Tables']['codigos_plan']['Row']
 export type ModuloConfig = {
   modulo_id: string
   nombre: string
@@ -3340,7 +3377,7 @@ export type ProfileWithLastSignIn = {
   created_at: string
   last_sign_in_at: string | null
   email_confirmed_at: string | null
-  plan: 'esencial' | 'profesional' | 'premium' | 'bonificado'
+  plan: 'esencial' | 'profesional' | 'premium' | 'bonificado' | 'gratis'
   estado_cuenta: 'trial' | 'activa' | 'bloqueada' | 'cancelada'
   trial_fin: string
   suscripcion_fin: string | null
