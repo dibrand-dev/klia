@@ -412,6 +412,19 @@ En producción desde 2026-11-10 (merge staging→main `acb65c0`). Vendedora actu
 - **Staging**: datos demo (`demo.*@example.com`, ids `d0000000-0000-4000-8000-00000000000x`, `DEMO-PREAPPROVAL`, pagos `DEMO-0001/2`) a borrar cuando no hagan falta.
 - **Pendientes/abiertos**: pago anual (cómo devenga comisión), clientes que ya tenían suscripción activa al cargar el código, altas por Google OAuth (no auto-aplican código), 2FA opcional del vendedor.
 
+## Plan Gratis — Esencial gratis por código (agregado 2026-11-30)
+
+En producción desde 2026-11-30 (merge staging→main `68b9dde`). Código vigente: `NUTRIFREE` (vence 31/12/2027 23:59:59 ART, sin tope de usos). Tickets: KL1-T44 (Fase 1, cerrado), T45 (Fase 2 archivar), T46 (Fase 3), T82 (pulido).
+
+- **Plan**: fila `planes` con slug `gratis`, `es_publico=false`, precio 0, `planes.limite_pacientes=20` (null = sin tope en el resto de los planes). Módulos: solo agenda, pacientes y sedes (`modulos_config.planes` incluye `gratis`; sedes "1 Sede"). Sin IA (informes, atenciones/resumen IA, nota de voz), sin cobros/facturación, sin recordatorios (`recordatorios_email` excluye `gratis`; WhatsApp falla cerrado). Mails transaccionales sí salen.
+- **Códigos**: tabla `codigos_plan` (codigo, plan_slug, vence_en, usos_maximos null=ilimitado, usos_actuales, activo, nota). RLS solo admins de OPS. Alta en `/ops/codigos-plan` (solo se prueba en producción). `profiles.codigo_plan_id` y `codigo_plan_canjeado_at` guardan el canje.
+- **Canje**: RPC `canjear_codigo_plan(p_codigo)` (SECURITY DEFINER, usa `auth.uid()`), vía `POST /api/codigo-plan/canjear`. Errores: no_autorizado, codigo_invalido, codigo_vencido, usos_agotados, ya_canjeo, cuenta_con_pagos (alguna vez pagó o estado distinto de trial/bloqueada), excede_limite_pacientes. Efecto: plan='gratis', estado_cuenta='activa', trial_fin=null. Se canjea en el paso 2 del onboarding, Ajustes → Cuenta y plan → "Tu plan" (visible en trial/bloqueada/activa, no en bonificado/gratis) y cuenta-bloqueada. El registro y `handle_new_user` NO se tocan.
+- **Tope de pacientes**: trigger `trg_limite_pacientes` en `pacientes` (BEFORE INSERT OR UPDATE OF activo, terapeuta_id) → `enforce_limite_pacientes()`, con advisory lock por profesional. Lanza `limite_pacientes_alcanzado` (P0001, detail JSON activos/limite). Archivar libera lugar; reactivar también pasa por el tope. Bloquea alta, no acceso a datos existentes. Helper `src/lib/limite-pacientes.ts`. La reserva pública chequea antes del pago (409 `limite_pacientes_alcanzado`) y avisa por mail al profesional (`email_log` tipo `limite_pacientes`, 1 vez cada 30 días).
+- **Gates de servidor** (403 `plan_no_incluye_modulo`): IA (`informes/generar`, `atenciones/resumen-ia`, `notas/transcribir`), cobros (`cobros/*`) y facturación (`sesiones-declaradas`, `planillas/*`) vía `tieneAccesoModulo()` de `src/lib/modulos.ts`. UI de ficha: sin saldo/Facturación/Informes/Honorario/Política de inasistencias; sin recordatorios en alta, edición, reserva pública y Ajustes; hub de Ajustes sin "Cobros y obras sociales".
+- **Precios**: `/planes` lee `planes.precio_mensual`/`precio_anual_mensual` (ya no hardcodeado; Premium es $48.000). Pendiente KL1-T81 (total anual de Profesional $308.004).
+- **Checks ampliados**: `profiles_plan_check` incluye 'gratis'; `email_log_tipo_check` incluye 'limite_pacientes' y conserva 'confirmacion_turno'.
+- **Grants**: `codigos_plan` solo authenticated/service_role (S/I/U/D), sin anon; `enforce_limite_pacientes` sin EXECUTE para nadie salvo postgres.
+
 ## Holidays
 - API: nolaborables.com.ar/api/v2/feriados/{año}
 - profiles.feriados_nacionales, profiles.feriados_provinciales (boolean toggles)
