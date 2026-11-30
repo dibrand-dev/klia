@@ -25,6 +25,10 @@ function formatFecha(fecha: string): string {
     day: 'numeric',
     month: 'long',
   })
+    // Intl devuelve todo en minúsculas ("martes, 15 de diciembre") — se
+    // capitaliza solo la primera letra, nunca por palabra: text-transform:
+    // capitalize (CSS) capitalizaría también la preposición "de".
+    .replace(/^\w/, c => c.toUpperCase())
 }
 
 function SlotSkeleton() {
@@ -121,7 +125,7 @@ export default function StepHorario({
             <rect x="3" y="4" width="18" height="18" rx="2"/>
             <path d="M8 2v4M16 2v4M3 10h18"/>
           </svg>
-          <span style={{ textTransform: 'capitalize' }}>{fechaFmt}</span>
+          <span>{fechaFmt}</span>
         </span>
       </div>
 

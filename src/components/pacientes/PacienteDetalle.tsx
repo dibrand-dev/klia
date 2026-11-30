@@ -114,6 +114,7 @@ export default function PacienteDetalle({
   obrasSociales = [],
   profObrasSociales = [],
   turnos = [],
+  puedeVerCobros = true,
   profesionalCobrarInasistencias = false,
   profesionalData = null,
   turnoRecurrente = null,
@@ -127,6 +128,8 @@ export default function PacienteDetalle({
   obrasSociales?: string[]
   profObrasSociales?: ProfesionalObraSocial[]
   turnos?: TurnoRow[]
+  /** puedeAcceder('cobros', ...) ya resuelto server-side — oculta "Política de inasistencias" (plan Gratis). */
+  puedeVerCobros?: boolean
   profesionalCobrarInasistencias?: boolean
   profesionalData?: ProfesionalData | null
   turnoRecurrente?: { dia_semana: number; hora: string } | null
@@ -403,17 +406,6 @@ export default function PacienteDetalle({
           {planesDisponibles.map((p) => <option key={p} value={p} />)}
         </datalist>
         <form onSubmit={handleGuardar} className="mt-6 flex flex-col gap-6 pb-10">
-        {error && (
-          <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm">
-            {error}
-            {limiteAlcanzado && (
-              <>
-                {' '}
-                <Link href="/planes" className="underline font-semibold">Ver planes</Link>
-              </>
-            )}
-          </div>
-        )}
 
         {/* Datos de identidad */}
         <FormCard title="Datos de Identidad" icon="badge">
@@ -624,40 +616,42 @@ export default function PacienteDetalle({
                 />
               </div>
             </div>
-            <div>
-              <label className={labelCls}>Política de inasistencias</label>
-              <div className="space-y-2">
-                {[
-                  { value: 'null', label: 'Usar configuración global', desc: 'Aplica la política general de tu cuenta' },
-                  { value: 'true', label: 'Cobrar inasistencias', desc: 'Las sesiones no asistidas generan deuda' },
-                  { value: 'false', label: 'No cobrar inasistencias', desc: 'Las sesiones no asistidas no generan deuda' },
-                ].map((opt) => {
-                  const current = form.cobrar_inasistencias === null ? 'null' : String(form.cobrar_inasistencias)
-                  const active = current === opt.value
-                  return (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      onClick={() => setForm((prev) => ({
-                        ...prev,
-                        cobrar_inasistencias: opt.value === 'null' ? null : opt.value === 'true',
-                      }))}
-                      className={cn(
-                        'w-full text-left px-3 py-2.5 rounded-lg border text-sm transition-colors',
-                        active
-                          ? 'border-primary bg-primary/5 text-primary'
-                          : 'border-outline-variant/20 bg-surface-container-high text-on-surface hover:border-primary/40'
-                      )}
-                    >
-                      <span className="font-medium">{opt.label}</span>
-                      <span className={cn('block text-xs mt-0.5', active ? 'text-primary/70' : 'text-on-surface-variant')}>
-                        {opt.desc}
-                      </span>
-                    </button>
-                  )
-                })}
+            {puedeVerCobros && (
+              <div>
+                <label className={labelCls}>Política de inasistencias</label>
+                <div className="space-y-2">
+                  {[
+                    { value: 'null', label: 'Usar configuración global', desc: 'Aplica la política general de tu cuenta' },
+                    { value: 'true', label: 'Cobrar inasistencias', desc: 'Las sesiones no asistidas generan deuda' },
+                    { value: 'false', label: 'No cobrar inasistencias', desc: 'Las sesiones no asistidas no generan deuda' },
+                  ].map((opt) => {
+                    const current = form.cobrar_inasistencias === null ? 'null' : String(form.cobrar_inasistencias)
+                    const active = current === opt.value
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => setForm((prev) => ({
+                          ...prev,
+                          cobrar_inasistencias: opt.value === 'null' ? null : opt.value === 'true',
+                        }))}
+                        className={cn(
+                          'w-full text-left px-3 py-2.5 rounded-lg border text-sm transition-colors',
+                          active
+                            ? 'border-primary bg-primary/5 text-primary'
+                            : 'border-outline-variant/20 bg-surface-container-high text-on-surface hover:border-primary/40'
+                        )}
+                      >
+                        <span className="font-medium">{opt.label}</span>
+                        <span className={cn('block text-xs mt-0.5', active ? 'text-primary/70' : 'text-on-surface-variant')}>
+                          {opt.desc}
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
               </div>
-            </div>
+            )}
           </div>
         </FormCard>
 
@@ -779,6 +773,18 @@ export default function PacienteDetalle({
             </div>
           )}
         </FormCard>
+
+        {error && (
+          <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm">
+            {error}
+            {limiteAlcanzado && (
+              <>
+                {' '}
+                <Link href="/planes" className="underline font-semibold">Ver planes</Link>
+              </>
+            )}
+          </div>
+        )}
 
         <div className="flex gap-3 pt-1">
           <button type="button" onClick={handleCancelar} className="btn-secondary flex-1 justify-center py-2.5">

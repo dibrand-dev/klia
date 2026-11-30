@@ -42,7 +42,7 @@ export function parseLimitePacientesError(error: ErrorConDetalle | null | undefi
 // el número exacto de activos/límite.
 export function mensajeLimitePacientes(info: LimitePacientesInfo): string {
   const limite = info.limite > 0 ? info.limite : 20
-  return `Llegaste al límite de ${limite} pacientes activos de tu plan. Para cargar más pacientes, pasá a un plan pago. Si archivás un paciente, liberás un lugar.`
+  return `Llegaste al límite de ${limite} pacientes activos de tu plan. Para cargar más pacientes, pasá a un plan pago. Si pasás un paciente a Inactivo, liberás un lugar.`
 }
 
 // Chequeo PREVIO (sin escribir nada) para el flujo de reserva pública: lee

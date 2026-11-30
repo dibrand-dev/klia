@@ -5,6 +5,7 @@ import { generarPlanillaGenerica } from '@/lib/planillas/motor-generico'
 import type { Database } from '@/types/database'
 import type { ConfigPlanilla, SesionGenerica } from '@/lib/planillas/motor-generico'
 import { getEffectiveTerapeutaIdServer } from '@/lib/auth/getEffectiveTerapeutaId'
+import { tieneAccesoModulo } from '@/lib/modulos'
 
 export const runtime = 'nodejs'
 
@@ -22,6 +23,9 @@ export async function POST(req: NextRequest) {
   const supabase = createClient()
   const efectivo = await getEffectiveTerapeutaIdServer(supabase)
   if (!efectivo) return NextResponse.json({ error: 'No autenticado' }, { status: 401 })
+  if (!(await tieneAccesoModulo(supabase, 'facturacion', efectivo.terapeutaId))) {
+    return NextResponse.json({ error: 'plan_no_incluye_modulo', modulo: 'facturacion' }, { status: 403 })
+  }
 
   const body = await req.json() as { paciente_id: string; mes: number; anio: number; os_config_id: string }
   const { paciente_id, mes, anio, os_config_id } = body

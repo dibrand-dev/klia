@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { getEffectiveTerapeutaIdServer } from '@/lib/auth/getEffectiveTerapeutaId'
+import { tieneAccesoModulo } from '@/lib/modulos'
 
 export const runtime = 'nodejs'
 
@@ -8,6 +9,9 @@ export async function GET(req: NextRequest) {
   const supabase = createClient()
   const efectivo = await getEffectiveTerapeutaIdServer(supabase)
   if (!efectivo) return NextResponse.json({ error: 'No autenticado' }, { status: 401 })
+  if (!(await tieneAccesoModulo(supabase, 'facturacion', efectivo.terapeutaId))) {
+    return NextResponse.json({ error: 'plan_no_incluye_modulo', modulo: 'facturacion' }, { status: 403 })
+  }
 
   const { searchParams } = new URL(req.url)
   const paciente_id = searchParams.get('paciente_id')
@@ -36,6 +40,9 @@ export async function POST(req: NextRequest) {
   const supabase = createClient()
   const efectivo = await getEffectiveTerapeutaIdServer(supabase)
   if (!efectivo) return NextResponse.json({ error: 'No autenticado' }, { status: 401 })
+  if (!(await tieneAccesoModulo(supabase, 'facturacion', efectivo.terapeutaId))) {
+    return NextResponse.json({ error: 'plan_no_incluye_modulo', modulo: 'facturacion' }, { status: 403 })
+  }
 
   const { paciente_id, mes, anio, sesiones } = await req.json() as {
     paciente_id: string

@@ -9,18 +9,44 @@ export type ModuloItem = {
   planes: string[]
 }
 
+export type PlanPrecio = {
+  slug: string
+  precio_mensual: number
+  precio_anual_mensual: number | null
+}
+
 export default async function PlanesPage() {
   const supabase = createClient()
-  const { data } = await supabase
-    .from('modulos_config')
-    .select('modulo_id, nombre, descripcion, planes')
-    .eq('activo', true)
-    .order('modulo_id')
+  const [{ data }, { data: planesData }] = await Promise.all([
+    supabase
+      .from('modulos_config')
+      .select('modulo_id, nombre, descripcion, planes')
+      .eq('activo', true)
+      .order('modulo_id'),
+    // Fuente única de precios — nunca hardcodear (ver CLAUDE.md). Policy
+    // authenticated_select_public_active_plans además permite leer esto
+    // sin sesión.
+    supabase
+      .from('planes')
+      .select('slug, precio_mensual, precio_anual_mensual')
+      .eq('es_publico', true)
+      .eq('activo', true)
+      .order('precio_mensual'),
+  ])
+
+  const planes = (planesData ?? [])
+    .filter((p): p is { slug: string; precio_mensual: number; precio_anual_mensual: number | null } => !!p.slug)
+    .map((p) => ({
+      slug: p.slug,
+      precio_mensual: Number(p.precio_mensual),
+      precio_anual_mensual: p.precio_anual_mensual != null ? Number(p.precio_anual_mensual) : null,
+    })) as PlanPrecio[]
 
   return (
     <PlanesClient
       mpPublicKey={mpPublicKey}
       modulos={(data ?? []) as ModuloItem[]}
+      planes={planes}
     />
   )
 }

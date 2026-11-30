@@ -76,6 +76,10 @@ function formatFecha(fecha: string): string {
     day: 'numeric',
     month: 'long',
   })
+    // Intl devuelve todo en minúsculas ("martes, 15 de diciembre") — se
+    // capitaliza solo la primera letra, nunca por palabra: text-transform:
+    // capitalize (CSS) capitalizaría también la preposición "de".
+    .replace(/^\w/, c => c.toUpperCase())
 }
 
 // ─── BookingCheckoutBrick ─────────────────────────────────────────────────────
@@ -399,13 +403,19 @@ export default function StepPago({
 
         if (cancelled) return
 
-        if (res.status === 409 || data.error === 'slot_taken') {
+        if (data.error === 'slot_taken') {
           onErrSlot()
           return
         }
 
+        if (data.error === 'limite_pacientes_alcanzado') {
+          setCreateError(data.mensaje ?? 'El profesional alcanzó el límite de pacientes de su plan. Por favor, contactalo directamente para coordinar tu turno.')
+          setCreating(false)
+          return
+        }
+
         if (!res.ok || data.error) {
-          setCreateError(data.error ?? 'No se pudo crear la reserva. Intentá nuevamente.')
+          setCreateError('No se pudo crear la reserva. Intentá nuevamente.')
           setCreating(false)
           return
         }
@@ -525,7 +535,7 @@ export default function StepPago({
           {tipoLabel} con {profile.nombre} {profile.apellido}
         </p>
         <p style={{ margin: '4px 0 0', fontSize: 13, color: '#5B6472' }}>
-          <span style={{ textTransform: 'capitalize' }}>{fechaFmt}</span>
+          <span>{fechaFmt}</span>
           {' · '}{hora} hs
         </p>
         {reserva.monto > 0 && (

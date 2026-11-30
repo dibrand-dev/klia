@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef, Suspense } from 'react'
 import { useRouter } from 'next/navigation'
+import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import FirmaUploader from '@/components/ui/FirmaUploader'
 import MontoInput from '@/components/ui/MontoInput'
@@ -53,6 +54,8 @@ interface Props {
   tiposTurno: TipoTurnoConSedes[]
   sedes: SedeTipoTurno[]
   matriculas: ProfesionalMatricula[]
+  /** puedeAcceder('recordatorios_email', ...) ya resuelto server-side — plan Gratis no incluye recordatorios automáticos. */
+  puedeVerRecordatorios?: boolean
 }
 
 // ── Design helpers ────────────────────────────────────────────────────
@@ -306,7 +309,7 @@ const DIAS_SEMANA_CONFIG = [
 ]
 
 // ── Main component ─────────────────────────────────────────────────────
-export default function AjustesClient({ profile, obrasSociales, suscripcion, googleConectado, googleSyncEnabled, mpConectado, mpEmail, mpNombre, cobrosVentanaHoras, cobrosCancelacionHoras, cobrosPrecioSesion, cobrosMoneda, cobrosMessagePaciente, esColaborador = false, tiposTurnoHabilitado, tiposTurno, sedes, matriculas }: Props) {
+export default function AjustesClient({ profile, obrasSociales, suscripcion, googleConectado, googleSyncEnabled, mpConectado, mpEmail, mpNombre, cobrosVentanaHoras, cobrosCancelacionHoras, cobrosPrecioSesion, cobrosMoneda, cobrosMessagePaciente, esColaborador = false, tiposTurnoHabilitado, tiposTurno, sedes, matriculas, puedeVerRecordatorios = true }: Props) {
   const mostrarColaboradoras = (profile.plan === 'premium' || profile.plan === 'bonificado') && !esColaborador
   const mostrarAvisoDeuda = PLANES_AVISO_DEUDA.includes(profile.plan ?? '')
   const router = useRouter()
@@ -1612,13 +1615,39 @@ export default function AjustesClient({ profile, obrasSociales, suscripcion, goo
           {currentGroup === 'notif' && (
             <>
               <Accordion title="Recordatorios a pacientes" desc="Controlá qué avisos reciben tus pacientes antes de su turno." defaultOpen>
-                <ToggleRow
-                  name="Recordatorio de turno al paciente"
-                  desc="Se envía un día antes del turno, por email y WhatsApp. Si lo desactivás, tus pacientes no reciben recordatorio de turno por ningún canal. No afecta el aviso de pago."
-                  on={recordatorioTurnoActivo}
-                  onChange={handleRecordatorioTurnoToggle}
-                  disabled={recordatorioTurnoLoading}
-                />
+                {puedeVerRecordatorios ? (
+                  <ToggleRow
+                    name="Recordatorio de turno al paciente"
+                    desc="Se envía un día antes del turno, por email y WhatsApp. Si lo desactivás, tus pacientes no reciben recordatorio de turno por ningún canal. No afecta el aviso de pago."
+                    on={recordatorioTurnoActivo}
+                    onChange={handleRecordatorioTurnoToggle}
+                    disabled={recordatorioTurnoLoading}
+                  />
+                ) : (
+                  <div style={{
+                    display: 'flex', alignItems: 'center', gap: 12,
+                    background: 'var(--amber-soft)', border: '1px solid var(--amber)',
+                    borderRadius: 10, padding: '12px 16px',
+                  }}>
+                    <span className="material-symbols-outlined" style={{ fontSize: 20, color: 'var(--amber-ink)', flexShrink: 0 }}>
+                      lock
+                    </span>
+                    <div style={{ flex: 1 }}>
+                      <p style={{ margin: 0, fontSize: 13.5, fontWeight: 600, color: 'var(--amber-ink)' }}>
+                        Los recordatorios automáticos no están incluidos en el Plan Gratis
+                      </p>
+                    </div>
+                    <Link
+                      href="/planes"
+                      style={{
+                        fontSize: 12.5, fontWeight: 600, color: 'var(--amber-ink)',
+                        textDecoration: 'underline', whiteSpace: 'nowrap', flexShrink: 0,
+                      }}
+                    >
+                      Ver planes →
+                    </Link>
+                  </div>
+                )}
               </Accordion>
 
               {mostrarAvisoDeuda && (

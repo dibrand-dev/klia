@@ -52,6 +52,10 @@ function formatFecha(fecha: string): string {
     day: 'numeric',
     month: 'long',
   })
+    // Intl devuelve todo en minúsculas ("martes, 15 de diciembre") — se
+    // capitaliza solo la primera letra, nunca por palabra: text-transform:
+    // capitalize (CSS) capitalizaría también la preposición "de".
+    .replace(/^\w/, c => c.toUpperCase())
 }
 
 function InputField({
@@ -345,27 +349,29 @@ export default function StepDatos({
           </a>.
         </p>
 
-        <label
-          htmlFor="bk-whatsapp-opt-in"
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 8,
-            marginBottom: 16,
-            fontSize: 13,
-            color: '#5B6472',
-            cursor: 'pointer',
-          }}
-        >
-          <input
-            id="bk-whatsapp-opt-in"
-            type="checkbox"
-            checked={form.whatsappOptIn}
-            onChange={(e) => onForm({ ...form, whatsappOptIn: e.target.checked })}
-            style={{ width: 16, height: 16, flexShrink: 0 }}
-          />
-          Quiero recibir recordatorios por WhatsApp
-        </label>
+        {profile.mostrarRecordatorioWhatsapp && (
+          <label
+            htmlFor="bk-whatsapp-opt-in"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              marginBottom: 16,
+              fontSize: 13,
+              color: '#5B6472',
+              cursor: 'pointer',
+            }}
+          >
+            <input
+              id="bk-whatsapp-opt-in"
+              type="checkbox"
+              checked={form.whatsappOptIn}
+              onChange={(e) => onForm({ ...form, whatsappOptIn: e.target.checked })}
+              style={{ width: 16, height: 16, flexShrink: 0 }}
+            />
+            Quiero recibir recordatorios por WhatsApp
+          </label>
+        )}
 
         <div style={{ marginBottom: 16 }}>
           <label
@@ -428,7 +434,7 @@ export default function StepDatos({
             <ResumenRow label="Modalidad" value={MODALIDAD_LABELS[modalidad] ?? modalidad} />
             <ResumenRow
               label="Fecha"
-              value={<span style={{ textTransform: 'capitalize' }}>{fechaFmt} · {hora} hs</span>}
+              value={<span>{fechaFmt} · {hora} hs</span>}
             />
             <ResumenRow label="Duración" value={`${duracion} min · ${tipoResuelto.nombre}`} />
           </div>

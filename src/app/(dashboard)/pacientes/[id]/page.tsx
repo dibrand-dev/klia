@@ -7,6 +7,7 @@ import { combinarObrasSociales } from '@/lib/obras-sociales'
 import { calcularDeudaMes, resolverPoliticaInasistencia, sesionGeneraDeuda } from '@/lib/deuda'
 import { getEffectiveTerapeutaIdServer } from '@/lib/auth/getEffectiveTerapeutaId'
 import { puedeUsarPortal } from '@/lib/portal/acceso'
+import { getModulosConfig, puedeAcceder } from '@/lib/modulos'
 import { serviceClient } from '@/lib/supabase/service'
 import type { Paciente, PacienteColaboradorRow } from '@/types/database'
 
@@ -161,17 +162,21 @@ export default async function PacienteDetallePage({
   // además depende de este toggle explícito del profesional, no solo de la especialidad.
   const antropometriaActiva = profile?.antropometria_activa ?? (profile?.especialidad === 'Nutrición')
 
+  const modulos = await getModulosConfig(supabase)
+  const puedeVerCobros = puedeAcceder('cobros', profile?.plan ?? '', modulos)
+  const puedeVerInformes = puedeAcceder('informes', profile?.plan ?? '', modulos)
+
   const tab: PacienteTabKey =
     searchParams.tab === 'datos' ||
     searchParams.tab === 'historial' ||
-    searchParams.tab === 'informes' ||
+    (searchParams.tab === 'informes' && puedeVerInformes) ||
     (searchParams.tab === 'archivos' && tieneDrive) ||
     searchParams.tab === 'admision' ||
     (searchParams.tab === 'composicion' && antropometriaActiva) ||
     searchParams.tab === 'plan-alimentario' ||
     searchParams.tab === 'habitos' ||
     searchParams.tab === 'refraccion' ||
-    searchParams.tab === 'facturacion' ||
+    (searchParams.tab === 'facturacion' && puedeVerCobros) ||
     searchParams.tab === 'interconsultas' ||
     (searchParams.tab === 'registro' && habilitaRegistro)
       ? (searchParams.tab as PacienteTabKey)
@@ -196,7 +201,7 @@ export default async function PacienteDetallePage({
 
   return (
     <div className="mx-auto w-full max-w-[1240px] px-4 md:px-7 pt-6 md:pt-8 pb-20">
-      <PacienteHeader paciente={paciente} summary={summary} turnoRecurrente={turnoRecurrente ?? null} />
+      <PacienteHeader paciente={paciente} summary={summary} turnoRecurrente={turnoRecurrente ?? null} puedeVerCobros={puedeVerCobros} />
       <PacienteTabs
         pacienteId={paciente.id}
         active={tab}
@@ -206,6 +211,8 @@ export default async function PacienteDetallePage({
         esColaborador={efectivo.esColaborador}
         puedeUsarPortal={habilitaRegistro}
         antropometriaActiva={antropometriaActiva}
+        puedeVerCobros={puedeVerCobros}
+        puedeVerInformes={puedeVerInformes}
       />
       <PacienteDetalle
         paciente={paciente}
@@ -216,6 +223,7 @@ export default async function PacienteDetallePage({
         obrasSociales={obrasSociales}
         profObrasSociales={profObrasSociales}
         turnos={turnos}
+        puedeVerCobros={puedeVerCobros}
         profesionalCobrarInasistencias={profile?.cobrar_inasistencias ?? false}
         profesionalData={profile ? {
           nombre: (profile as Record<string, unknown>).nombre as string ?? '',

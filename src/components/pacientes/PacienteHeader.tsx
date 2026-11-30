@@ -35,10 +35,13 @@ export default function PacienteHeader({
   paciente,
   summary,
   turnoRecurrente = null,
+  puedeVerCobros = true,
 }: {
   paciente: Paciente
   summary: SummaryData
   turnoRecurrente?: { dia_semana: number; hora: string } | null
+  /** puedeAcceder('cobros', ...) ya resuelto server-side — oculta el saldo pendiente (plan Gratis). */
+  puedeVerCobros?: boolean
 }) {
   const router = useRouter()
   const { esColaborador } = useEffectiveTerapeutaId()
@@ -284,14 +287,16 @@ export default function PacienteHeader({
             )}
           </div>
 
-          <div className="sum-cell">
-            <div className="sum-k">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M3 10h18M5 6h14l1 14H4L5 6z" /></svg>
-              Estado de cuenta
+          {puedeVerCobros && (
+            <div className="sum-cell">
+              <div className="sum-k">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M3 10h18M5 6h14l1 14H4L5 6z" /></svg>
+                Estado de cuenta
+              </div>
+              <div className="sum-v">{cuentaLabel}</div>
+              {/* TODO: no hay un dato de "último pago" fácilmente disponible acá — requeriría una query extra a `cobros` */}
             </div>
-            <div className="sum-v">{cuentaLabel}</div>
-            {/* TODO: no hay un dato de "último pago" fácilmente disponible acá — requeriría una query extra a `cobros` */}
-          </div>
+          )}
         </div>
       </header>
 

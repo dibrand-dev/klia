@@ -4,7 +4,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 import dynamic from 'next/dynamic'
 import Logo from '@/components/ui/Logo'
-import type { ModuloItem } from './page'
+import type { ModuloItem, PlanPrecio } from './page'
 
 const CheckoutBrick = dynamic(() => import('@/components/suscripcion/CheckoutBrick'), { ssr: false })
 
@@ -18,13 +18,15 @@ type SelectedPlan = {
   modalidad: Periodo
 }
 
+// Nunca hardcodear precios acá (ver CLAUDE.md) — mensual/anual se resuelven
+// en el render a partir del prop `planes`, leído de la tabla `planes` en
+// page.tsx. Esto solo guarda la metadata de presentación que la tabla no
+// tiene (descripcion es null en la base — copy comercial, color, destacado).
 const PLANES_STATIC = [
   {
     id: 'esencial',
     nombre: 'Esencial',
     descripcion: 'Para profesionales que empiezan',
-    mensual: 15000,
-    anual: 13750,
     color: 'border-outline-variant/30',
     btnCls: 'bg-surface-container text-on-surface hover:bg-surface-container-high',
   },
@@ -32,8 +34,6 @@ const PLANES_STATIC = [
     id: 'profesional',
     nombre: 'Profesional',
     descripcion: 'Para la práctica en crecimiento',
-    mensual: 28000,
-    anual: 25667,
     destacado: true,
     color: 'border-primary',
     btnCls: 'bg-primary text-white hover:bg-primary/90',
@@ -42,8 +42,6 @@ const PLANES_STATIC = [
     id: 'premium',
     nombre: 'Premium',
     descripcion: 'Para consultorios exigentes',
-    mensual: 42000,
-    anual: 38500,
     color: 'border-purple-400',
     btnCls: 'bg-purple-600 text-white hover:bg-purple-700',
   },
@@ -65,9 +63,11 @@ function Spinner() {
 export default function PlanesClient({
   mpPublicKey,
   modulos,
+  planes,
 }: {
   mpPublicKey: string
   modulos: ModuloItem[]
+  planes: PlanPrecio[]
 }) {
   const [periodo, setPeriodo] = useState<Periodo>('mensual')
   const [loading, setLoading] = useState<string | null>(null)
@@ -205,7 +205,10 @@ export default function PlanesClient({
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {PLANES_STATIC.map((plan) => {
-            const precio = periodo === 'mensual' ? plan.mensual : plan.anual
+            const precioDb = planes.find((p) => p.slug === plan.id)
+            if (!precioDb) return null
+            const precio = periodo === 'mensual' ? precioDb.precio_mensual : precioDb.precio_anual_mensual
+            if (precio == null) return null
             const isLoading = loading === plan.id
 
             return (
@@ -233,7 +236,7 @@ export default function PlanesClient({
                   </div>
                   {periodo === 'anual' && (
                     <p className="text-[11px] text-on-surface-variant mt-0.5">
-                      Facturado anualmente · {formatPrecio(plan.anual * 12)}/año
+                      Facturado anualmente · {formatPrecio(precio * 12)}/año
                     </p>
                   )}
                 </div>
