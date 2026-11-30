@@ -93,6 +93,7 @@ export default function PacienteHeader({
     if (error) { alert('Error al eliminar: ' + error.message); return }
     if (!data || data.length === 0) { alert('No se pudo eliminar el paciente. Puede que no tengas permiso para esta acción.'); return }
     router.push('/pacientes')
+    router.refresh()
   }
 
   const proximaSesionLabel = (() => {

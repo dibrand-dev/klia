@@ -7,6 +7,16 @@ import { zonedDateArgentina } from '@/lib/timezone'
 import { verificarCron } from '@/lib/cron-auth'
 import { serviceClient } from '@/lib/supabase/service'
 
+// Vencimiento de turnos 'pendiente' de la reserva pública sin pago exigido
+// (obra social, o particular con pago no exigido) que nunca fueron
+// confirmados ni pagados. No tocar en varios lugares — un solo plazo.
+const VENCIMIENTO_RESERVA_PENDIENTE_DIAS = 7
+// Notas que booking/crear, booking/confirmar-transferencia y
+// crear-reserva-desde-pago.ts usan para turnos creados desde la reserva
+// pública — única señal disponible para no tocar turnos agendados a mano
+// por el profesional desde la Agenda (que también usan estado='pendiente').
+const NOTAS_RESERVA_PUBLICA = ['Reserva online', 'Entrevista inicial reservada online']
+
 export async function GET(req: NextRequest) {
   if (!verificarCron(req)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -28,6 +38,25 @@ export async function GET(req: NextRequest) {
     .lt('expira_at', dosDiasAtras)
   if (limpiezaError) console.error('[vencer] Error al limpiar reservas_pendientes_pago vencidas:', limpiezaError)
 
+  // Vencimiento de turnos 'pendiente' de reserva pública nunca confirmados
+  // ni pagados (obra social, o particular sin pago exigido — no pasan por
+  // reservas_pendientes_pago, así que nunca tenían ningún vencimiento).
+  // vence_en IS NULL excluye los de transferencia (tienen su propio cron,
+  // vencer-turnos-transferencia, con su propio plazo de 24hs vía vence_en).
+  // Idempotente: una vez 'cancelado', el filtro estado='pendiente' ya no lo
+  // vuelve a traer en la próxima corrida — no hace falta un flag aparte.
+  const cutoffReservaPendiente = new Date(Date.now() - VENCIMIENTO_RESERVA_PENDIENTE_DIAS * 24 * 60 * 60 * 1000).toISOString()
+  const { data: turnosVencidos, error: turnosVencidosError } = await db
+    .from('turnos')
+    .update({ estado: 'cancelado' })
+    .eq('estado', 'pendiente')
+    .is('vence_en', null)
+    .neq('estado_pago', 'pagado')
+    .in('notas', NOTAS_RESERVA_PUBLICA)
+    .lt('created_at', cutoffReservaPendiente)
+    .select('id')
+  if (turnosVencidosError) console.error('[vencer] Error al vencer turnos pendientes de reserva pública:', turnosVencidosError)
+
   // Cutoff = start of today in Argentina (UTC-3, no DST).
   // Argentina midnight = 03:00 UTC of the same calendar date.
   // We only notify sessions that expired BEFORE today (Argentine calendar),
@@ -48,7 +77,7 @@ export async function GET(req: NextRequest) {
     .lt('vence_at', cutoffISO)
 
   if (!vencidos?.length) {
-    return NextResponse.json({ ok: true, expired: 0, cutoff: cutoffISO })
+    return NextResponse.json({ ok: true, expired: 0, cutoff: cutoffISO, turnos_pendientes_vencidos: turnosVencidos?.length ?? 0 })
   }
 
   const ids = vencidos.map(s => s.id)
@@ -118,5 +147,6 @@ export async function GET(req: NextRequest) {
     encontradas: ids.length,
     notificadas: sesionesANotificar.length,
     emailsSent,
+    turnos_pendientes_vencidos: turnosVencidos?.length ?? 0,
   })
 }

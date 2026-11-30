@@ -32,6 +32,7 @@ export type Database = {
           provincia_consultorio: string | null
           codigo_descuento_id: string | null
           codigo_aplicado_fecha: string | null
+          limite_pacientes_override: number | null
           plan: 'esencial' | 'profesional' | 'premium' | 'bonificado' | 'gratis'
           estado_cuenta: 'trial' | 'activa' | 'bloqueada' | 'cancelada'
           trial_inicio: string
@@ -115,6 +116,7 @@ export type Database = {
           provincia_consultorio?: string | null
           codigo_descuento_id?: string | null
           codigo_aplicado_fecha?: string | null
+          limite_pacientes_override?: number | null
           plan?: 'esencial' | 'profesional' | 'premium' | 'bonificado' | 'gratis'
           estado_cuenta?: 'trial' | 'activa' | 'bloqueada' | 'cancelada'
           trial_inicio?: string
@@ -198,6 +200,7 @@ export type Database = {
           provincia_consultorio?: string | null
           codigo_descuento_id?: string | null
           codigo_aplicado_fecha?: string | null
+          limite_pacientes_override?: number | null
           plan?: 'esencial' | 'profesional' | 'premium' | 'bonificado' | 'gratis'
           estado_cuenta?: 'trial' | 'activa' | 'bloqueada' | 'cancelada'
           trial_inicio?: string
@@ -1994,6 +1997,7 @@ export type Database = {
           vence_en: string | null
           usos_maximos: number | null
           usos_actuales: number
+          limite_pacientes: number | null
           activo: boolean
           nota: string | null
           created_at: string
@@ -2005,6 +2009,7 @@ export type Database = {
           vence_en?: string | null
           usos_maximos?: number | null
           usos_actuales?: number
+          limite_pacientes?: number | null
           activo?: boolean
           nota?: string | null
           created_at?: string
@@ -2016,6 +2021,7 @@ export type Database = {
           vence_en?: string | null
           usos_maximos?: number | null
           usos_actuales?: number
+          limite_pacientes?: number | null
           activo?: boolean
           nota?: string | null
           created_at?: string

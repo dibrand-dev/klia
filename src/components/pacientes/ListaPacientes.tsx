@@ -17,6 +17,13 @@ import '@/components/pacientes/foto-paciente.css'
 
 type PacienteListado = Paciente & { ultima_cita: string | null; proxima_sesion?: string | null }
 
+export type AvisoCupo = {
+  nivel: 'warn' | 'danger'
+  activos: number
+  limite: number
+  precioEsencial: number | null
+}
+
 const AVBG = ['#D6E0F5', '#FFD3CC', '#D5EFDF', '#FFF1D6', '#E8DAFF', '#DCEEF2']
 
 const ESTADOS: [string, string][] = [
@@ -87,6 +94,7 @@ export default function ListaPacientes({
   pageSize = 12,
   estadoActual = '',
   ultimaCitaActual = '',
+  avisoCupo = null,
 }: {
   pacientes: PacienteListado[]
   totalCount?: number
@@ -96,6 +104,7 @@ export default function ListaPacientes({
   pageSize?: number
   estadoActual?: string
   ultimaCitaActual?: string
+  avisoCupo?: AvisoCupo | null
 }) {
   const router = useRouter()
   const { terapeutaId } = useEffectiveTerapeutaId()
@@ -173,6 +182,14 @@ export default function ListaPacientes({
   const hasFiltros = !!estadoActual || !!ultimaCitaActual
   const resCount = hasTexto ? filtrados.length : totalCount
 
+  // KL1-T80: resultadosBusqueda es un snapshot cliente de la búsqueda en
+  // vivo, desacoplado de los props del server — router.refresh() (que hace
+  // PacienteCard tras eliminar) nunca lo toca, así que con una búsqueda
+  // activa la card eliminada seguía apareciendo. Se saca a mano acá.
+  function handlePacienteEliminado(id: string) {
+    setResultadosBusqueda((prev) => (prev ? prev.filter((p) => p.id !== id) : prev))
+  }
+
   function pushParams(estado: string, ultimaCita: string) {
     const params = new URLSearchParams()
     if (estado) params.set('estado', estado)
@@ -205,6 +222,39 @@ export default function ListaPacientes({
           Nuevo paciente
         </Link>
       </div>
+
+      {avisoCupo && (
+        <div style={{
+          display: 'flex', alignItems: 'center', gap: 12,
+          background: avisoCupo.nivel === 'danger' ? 'var(--danger-soft)' : 'var(--warn-soft)',
+          border: `1px solid ${avisoCupo.nivel === 'danger' ? 'var(--danger)' : 'var(--warn)'}`,
+          borderRadius: 10, padding: '12px 16px', marginBottom: 20,
+        }}>
+          <span
+            className="material-symbols-outlined"
+            style={{ fontSize: 20, color: avisoCupo.nivel === 'danger' ? 'var(--danger)' : 'var(--warn)', flexShrink: 0 }}
+          >
+            {avisoCupo.nivel === 'danger' ? 'error' : 'warning'}
+          </span>
+          <div style={{ flex: 1 }}>
+            <p style={{ margin: 0, fontSize: 13.5, fontWeight: 600, color: avisoCupo.nivel === 'danger' ? 'var(--danger)' : 'var(--warn)' }}>
+              {avisoCupo.nivel === 'danger'
+                ? `Estás llegando al límite de ${avisoCupo.limite} pacientes activos de tu plan Gratis (llevás ${avisoCupo.activos}). Si pasás un paciente a Inactivo, liberás un lugar.`
+                : `Vas usando ${avisoCupo.activos} de ${avisoCupo.limite} pacientes activos de tu plan Gratis.`}
+            </p>
+          </div>
+          <Link
+            href="/planes"
+            style={{
+              fontSize: 12.5, fontWeight: 600,
+              color: avisoCupo.nivel === 'danger' ? 'var(--danger)' : 'var(--warn)',
+              textDecoration: 'underline', whiteSpace: 'nowrap', flexShrink: 0,
+            }}
+          >
+            Pasá a Esencial{avisoCupo.precioEsencial != null ? ` ($${avisoCupo.precioEsencial.toLocaleString('es-AR')}/mes)` : ''} →
+          </Link>
+        </div>
+      )}
 
       {totalGeneral > 0 && (
         <>
@@ -330,7 +380,7 @@ export default function ListaPacientes({
         <>
           <div className="dir-grid">
             {filtrados.map((paciente) => (
-              <PacienteCard key={paciente.id} paciente={paciente} />
+              <PacienteCard key={paciente.id} paciente={paciente} onEliminado={handlePacienteEliminado} />
             ))}
           </div>
 
@@ -396,7 +446,7 @@ function Paginador({
   )
 }
 
-function PacienteCard({ paciente }: { paciente: PacienteListado }) {
+function PacienteCard({ paciente, onEliminado }: { paciente: PacienteListado; onEliminado: (id: string) => void }) {
   const router = useRouter()
   const { esColaborador } = useEffectiveTerapeutaId()
   const [menuOpen, setMenuOpen] = useState(false)
@@ -424,6 +474,7 @@ function PacienteCard({ paciente }: { paciente: PacienteListado }) {
     const { error, data } = await supabase.from('pacientes').delete().eq('id', paciente.id).select('id')
     if (error) { alert('Error al eliminar: ' + error.message); return }
     if (!data || data.length === 0) { alert('No se pudo eliminar el paciente. Puede que no tengas permiso para esta acción.'); return }
+    onEliminado(paciente.id)
     router.refresh()
   }
 

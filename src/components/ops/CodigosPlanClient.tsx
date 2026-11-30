@@ -35,6 +35,16 @@ function nombrePlan(planes: PlanOption[], slug: string): string {
   return planes.find((p) => p.slug === slug)?.nombre ?? slug
 }
 
+function limitePlanDefault(planes: PlanOption[], slug: string): number | null {
+  return planes.find((p) => p.slug === slug)?.limite_pacientes ?? null
+}
+
+function formatLimite(limitePropio: number | null, planes: PlanOption[], slug: string): string {
+  if (limitePropio != null) return String(limitePropio)
+  const limitePlan = limitePlanDefault(planes, slug)
+  return limitePlan != null ? `Plan (${limitePlan})` : 'Plan (sin tope)'
+}
+
 function CodigoPlanForm({ codigo, planes, open, onClose, onSaved }: {
   codigo: CodigoPlan | null
   planes: PlanOption[]
@@ -46,6 +56,7 @@ function CodigoPlanForm({ codigo, planes, open, onClose, onSaved }: {
   const [planSlug, setPlanSlug] = useState(codigo?.plan_slug ?? planes[0]?.slug ?? '')
   const [venceEn, setVenceEn] = useState(venceEnAFecha(codigo?.vence_en ?? null))
   const [usosMaximos, setUsosMaximos] = useState(codigo?.usos_maximos != null ? String(codigo.usos_maximos) : '')
+  const [limitePacientes, setLimitePacientes] = useState(codigo?.limite_pacientes != null ? String(codigo.limite_pacientes) : '')
   const [nota, setNota] = useState(codigo?.nota ?? '')
   const [activo, setActivo] = useState(codigo?.activo ?? true)
   const [loading, setLoading] = useState(false)
@@ -62,6 +73,7 @@ function CodigoPlanForm({ codigo, planes, open, onClose, onSaved }: {
       plan_slug: planSlug,
       vence_en: fechaAVenceEn(venceEn),
       usos_maximos: usosMaximos ? Number(usosMaximos) : null,
+      limite_pacientes: limitePacientes ? Number(limitePacientes) : null,
       nota: nota || null,
       activo,
     }
@@ -117,6 +129,12 @@ function CodigoPlanForm({ codigo, planes, open, onClose, onSaved }: {
           {codigo && (
             <p className="text-[11px] text-on-surface-variant mt-1">Usos actuales: {codigo.usos_actuales}</p>
           )}
+        </div>
+
+        <div>
+          <label className="block text-[10px] font-semibold uppercase tracking-[0.05em] text-on-surface-variant mb-1.5">Pacientes máx. (opcional)</label>
+          <input type="number" min="1" step="1" value={limitePacientes} onChange={(e) => setLimitePacientes(e.target.value)} className="input-field" placeholder="Límite del plan" />
+          <p className="text-[11px] text-on-surface-variant mt-1">Vacío usa el límite del plan ({limitePlanDefault(planes, planSlug) ?? 'sin tope'}).</p>
         </div>
 
         <div>
@@ -226,13 +244,14 @@ export default function CodigosPlanClient({ codigosIniciales, planes }: Props) {
                 <th className="px-4 py-3 font-medium">Plan</th>
                 <th className="px-4 py-3 font-medium">Vence</th>
                 <th className="px-4 py-3 font-medium">Usos</th>
+                <th className="px-4 py-3 font-medium">Pacientes máx.</th>
                 <th className="px-4 py-3 font-medium">Estado</th>
                 <th className="px-4 py-3"></th>
               </tr>
             </thead>
             <tbody>
               {codigos.length === 0 && (
-                <tr><td colSpan={6} className="px-4 py-8 text-center text-on-surface-variant">No hay códigos cargados.</td></tr>
+                <tr><td colSpan={7} className="px-4 py-8 text-center text-on-surface-variant">No hay códigos cargados.</td></tr>
               )}
               {codigos.map((cod) => (
                 <tr key={cod.id} className="border-b border-outline-variant/10 last:border-0">
@@ -244,6 +263,9 @@ export default function CodigosPlanClient({ codigosIniciales, planes }: Props) {
                   <td className="px-4 py-3 text-on-surface-variant">{formatFecha(cod.vence_en)}</td>
                   <td className="px-4 py-3 text-on-surface-variant">
                     {cod.usos_actuales}{cod.usos_maximos != null ? ` / ${cod.usos_maximos}` : ' (sin límite)'}
+                  </td>
+                  <td className="px-4 py-3 text-on-surface-variant">
+                    {formatLimite(cod.limite_pacientes, planes, cod.plan_slug)}
                   </td>
                   <td className="px-4 py-3">
                     <span className={cn('px-2 py-0.5 rounded-full text-xs font-medium', cod.activo ? 'bg-green-50 text-green-700' : 'bg-gray-100 text-gray-500')}>
