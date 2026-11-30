@@ -45,25 +45,38 @@ export function mensajeLimitePacientes(info: LimitePacientesInfo): string {
   return `Llegaste al límite de ${limite} pacientes activos de tu plan. Para cargar más pacientes, pasá a un plan pago. Si pasás un paciente a Inactivo, liberás un lugar.`
 }
 
-// Chequeo PREVIO (sin escribir nada) para el flujo de reserva pública: lee
-// cuántos pacientes activos tiene hoy el profesional y el tope de su plan, y
-// devuelve el detalle si ya está en el tope. El caller decide si ese tope
-// importa para este request puntual (reactivar/crear un paciente nuevo sí;
-// reusar uno ya activo no cambia el conteo, nunca bloquea).
-// Mismo criterio que el trigger de la tabla: bloquea cuando activos >= limite
-// (agregar uno más pasaría el tope), nunca con planes.limite_pacientes null
-// (sin tope).
-export async function excedeLimitePacientes(
+// Límite efectivo de un profesional: profiles.limite_pacientes_override si
+// está seteado (lo fija canjear_codigo_plan según el código canjeado),
+// si no planes.limite_pacientes del plan actual. Mismo cálculo que el
+// trigger enforce_limite_pacientes en SQL (coalesce(override, plan_limite))
+// — nunca duplicar la fórmula sin este comentario al lado.
+async function limiteEfectivo(
   db: ReturnType<typeof serviceClient>,
   terapeutaId: string,
-): Promise<LimitePacientesInfo | null> {
-  const { data: profile } = await db.from('profiles').select('plan').eq('id', terapeutaId).maybeSingle()
+): Promise<{ plan: string; limite: number } | null> {
+  const { data: profile } = await db.from('profiles').select('plan, limite_pacientes_override').eq('id', terapeutaId).maybeSingle()
   const plan = profile?.plan
   if (!plan) return null
 
   const { data: planRow } = await db.from('planes').select('limite_pacientes').eq('slug', plan).maybeSingle()
-  const limite = planRow?.limite_pacientes
+  const limite = profile?.limite_pacientes_override ?? planRow?.limite_pacientes
   if (limite == null) return null
+  return { plan, limite }
+}
+
+// Chequeo PREVIO (sin escribir nada) para el flujo de reserva pública: lee
+// cuántos pacientes activos tiene hoy el profesional y el tope efectivo, y
+// devuelve el detalle si ya está en el tope. El caller decide si ese tope
+// importa para este request puntual (reactivar/crear un paciente nuevo sí;
+// reusar uno ya activo no cambia el conteo, nunca bloquea).
+// Mismo criterio que el trigger de la tabla: bloquea cuando activos >= limite
+// (agregar uno más pasaría el tope), nunca con límite efectivo null (sin tope).
+export async function excedeLimitePacientes(
+  db: ReturnType<typeof serviceClient>,
+  terapeutaId: string,
+): Promise<LimitePacientesInfo | null> {
+  const efectivo = await limiteEfectivo(db, terapeutaId)
+  if (!efectivo) return null
 
   const { count } = await db
     .from('pacientes')
@@ -72,7 +85,18 @@ export async function excedeLimitePacientes(
     .eq('activo', true)
 
   const activos = count ?? 0
-  if (activos >= limite) return { activos, limite }
+  if (activos >= efectivo.limite) return { activos, limite: efectivo.limite }
+  return null
+}
+
+// Nivel de aviso de cupo para la lista de Pacientes (plan Gratis) — nunca
+// hardcodear 15/18: se calcula el porcentaje sobre el límite efectivo real,
+// que puede variar por código canjeado (limite_pacientes_override).
+export function nivelCupoPacientes(activos: number, limite: number): 'warn' | 'danger' | null {
+  if (limite <= 0) return null
+  const pct = activos / limite
+  if (pct >= 0.9) return 'danger'
+  if (pct >= 0.75) return 'warn'
   return null
 }
 

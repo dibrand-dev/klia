@@ -28,13 +28,22 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   if (!admin) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
   const body = await req.json()
-  const { codigo, plan_slug, vence_en, usos_maximos, nota, activo } = body
+  const { codigo, plan_slug, vence_en, usos_maximos, limite_pacientes, nota, activo } = body
+
+  // Entero > 0 o null — vacío usa el límite del plan.
+  if (limite_pacientes !== undefined && limite_pacientes != null && limite_pacientes !== '') {
+    const n = Number(limite_pacientes)
+    if (!Number.isInteger(n) || n <= 0) {
+      return NextResponse.json({ error: 'Pacientes máx. debe ser un entero mayor a 0' }, { status: 400 })
+    }
+  }
 
   const updateData: Record<string, unknown> = {}
   if (codigo !== undefined) updateData.codigo = String(codigo).trim().toUpperCase()
   if (plan_slug !== undefined) updateData.plan_slug = plan_slug
   if (vence_en !== undefined) updateData.vence_en = vence_en
   if (usos_maximos !== undefined) updateData.usos_maximos = usos_maximos != null && usos_maximos !== '' ? Number(usos_maximos) : null
+  if (limite_pacientes !== undefined) updateData.limite_pacientes = limite_pacientes != null && limite_pacientes !== '' ? Number(limite_pacientes) : null
   if (nota !== undefined) updateData.nota = nota || null
   if (activo !== undefined) updateData.activo = activo
 

@@ -5,7 +5,7 @@ import type { CodigoPlan } from '@/types/database'
 
 export const metadata = { title: 'Códigos de plan — Klia Ops' }
 
-export type PlanOption = { slug: string; nombre: string }
+export type PlanOption = { slug: string; nombre: string; limite_pacientes: number | null }
 
 export default async function CodigosPlanPage() {
   await requireAdminUser()
@@ -16,7 +16,7 @@ export default async function CodigosPlanPage() {
     // Solo planes no públicos (ej. Gratis, Bonificado) — un código de plan
     // nunca canjea uno de los planes de pago estándar, esos se contratan
     // por Mercado Pago.
-    supabase.from('planes').select('slug, nombre').eq('es_publico', false).order('nombre'),
+    supabase.from('planes').select('slug, nombre, limite_pacientes').eq('es_publico', false).order('nombre'),
   ])
 
   const planes = (planesData ?? []).filter((p): p is PlanOption => !!p.slug) as PlanOption[]

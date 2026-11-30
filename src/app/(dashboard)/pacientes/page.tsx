@@ -1,8 +1,9 @@
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
-import ListaPacientes from '@/components/pacientes/ListaPacientes'
+import ListaPacientes, { type AvisoCupo } from '@/components/pacientes/ListaPacientes'
 import { getEffectiveTerapeutaIdServer } from '@/lib/auth/getEffectiveTerapeutaId'
 import { fetchAllPacientes } from '@/lib/fetch-all-pacientes'
+import { nivelCupoPacientes } from '@/lib/limite-pacientes'
 import type { Paciente, PacienteColaboradorRow } from '@/types/database'
 
 export const metadata = { title: 'Pacientes — KLIA' }
@@ -75,6 +76,34 @@ export default async function PacientesPage({
 
   const totalGeneral = pacientesBase.length
   const enTratamientoGeneral = pacientesBase.filter((p) => p.activo).length
+
+  // Aviso de cupo — solo plan Gratis, y no para colaboradoras (no pueden
+  // contratar un plan por el profesional). Límite efectivo = mismo coalesce
+  // que enforce_limite_pacientes en SQL: override del código canjeado, si
+  // no el límite del plan — nunca hardcodear 15/18, se calcula el % real.
+  let avisoCupo: AvisoCupo | null = null
+  if (!efectivo.esColaborador) {
+    const { data: profileLimite } = await supabase
+      .from('profiles')
+      .select('plan, limite_pacientes_override')
+      .eq('id', efectivo.terapeutaId)
+      .maybeSingle()
+
+    if (profileLimite?.plan === 'gratis') {
+      const { data: planRow } = await supabase.from('planes').select('limite_pacientes').eq('slug', 'gratis').maybeSingle()
+      const limite = profileLimite.limite_pacientes_override ?? planRow?.limite_pacientes ?? null
+      const nivel = limite != null ? nivelCupoPacientes(enTratamientoGeneral, limite) : null
+      if (limite != null && nivel) {
+        const { data: esencialRow } = await supabase.from('planes').select('precio_mensual').eq('slug', 'esencial').maybeSingle()
+        avisoCupo = {
+          nivel,
+          activos: enTratamientoGeneral,
+          limite,
+          precioEsencial: esencialRow?.precio_mensual != null ? Number(esencialRow.precio_mensual) : null,
+        }
+      }
+    }
+  }
 
   // Filtro de estado — en memoria para los dos casos (RPC de colaboradora no acepta
   // filtros server-side, y para el profesional lo dejamos sin filtrar arriba para
@@ -156,6 +185,7 @@ export default async function PacientesPage({
       pageSize={PAGE_SIZE}
       estadoActual={estadoParam ?? ''}
       ultimaCitaActual={ultimaCitaParam ?? ''}
+      avisoCupo={avisoCupo}
     />
   )
 }
