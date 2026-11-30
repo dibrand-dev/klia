@@ -43,6 +43,7 @@ export default async function AjustesPage() {
   const tiposTurnoHabilitado = await puedeUsarTiposTurno(db, (p.plan as string | null) ?? '')
   const modulos = await getModulosConfig(db)
   const puedeVerRecordatorios = puedeAcceder('recordatorios_email', (p.plan as string | null) ?? '', modulos)
+  const puedeVerCobros = puedeAcceder('cobros', (p.plan as string | null) ?? '', modulos)
   const [{ data: tiposTurno }, { data: sedesActivas }] = await Promise.all([
     db
       .from('tipos_turno')
@@ -92,6 +93,7 @@ export default async function AjustesPage() {
       sedes={sedesActivas ?? []}
       matriculas={matriculas ?? []}
       puedeVerRecordatorios={puedeVerRecordatorios}
+      puedeVerCobros={puedeVerCobros}
     />
   )
 }

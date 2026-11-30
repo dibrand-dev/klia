@@ -115,6 +115,8 @@ export default function PacienteDetalle({
   profObrasSociales = [],
   turnos = [],
   puedeVerCobros = true,
+  mostrarRecordatorioEmail = true,
+  mostrarRecordatorioWhatsapp = true,
   profesionalCobrarInasistencias = false,
   profesionalData = null,
   turnoRecurrente = null,
@@ -128,8 +130,12 @@ export default function PacienteDetalle({
   obrasSociales?: string[]
   profObrasSociales?: ProfesionalObraSocial[]
   turnos?: TurnoRow[]
-  /** puedeAcceder('cobros', ...) ya resuelto server-side — oculta "Política de inasistencias" (plan Gratis). */
+  /** puedeAcceder('cobros', ...) ya resuelto server-side — oculta "Política de inasistencias"/"Honorario" (plan Gratis). */
   puedeVerCobros?: boolean
+  /** puedeAcceder('recordatorios_email', ...) ya resuelto server-side — oculta el aviso de recordatorio por email (plan Gratis). */
+  mostrarRecordatorioEmail?: boolean
+  /** puedeUsarWhatsApp() ya resuelto server-side — oculta el checkbox de opt-in de WhatsApp (plan Gratis). */
+  mostrarRecordatorioWhatsapp?: boolean
   profesionalCobrarInasistencias?: boolean
   profesionalData?: ProfesionalData | null
   turnoRecurrente?: { dia_semana: number; hora: string } | null
@@ -438,7 +444,7 @@ export default function PacienteDetalle({
               {/* No disponible para colaboradoras: la RPC actualizar_paciente_colaborador
                   tiene un allow-list fijo de columnas y no incluye whatsapp_opt_in —
                   requeriría un cambio de SQL fuera del alcance de esta tarea. */}
-              {!esColaborador && (
+              {!esColaborador && mostrarRecordatorioWhatsapp && (
                 <label className="mt-1.5 flex items-center gap-2 text-xs text-on-surface-variant cursor-pointer">
                   <input
                     type="checkbox"
@@ -453,7 +459,7 @@ export default function PacienteDetalle({
             <div>
               <label className={labelCls}>Email</label>
               <input name="email" type="email" value={form.email} onChange={handleChange} placeholder="paciente@email.com" className={inputCls} />
-              {!form.email && (
+              {!form.email && mostrarRecordatorioEmail && (
                 <p className="mt-1.5 text-xs text-amber-600 flex items-center gap-1">
                   <span className="material-symbols-outlined" style={{ fontSize: 14 }}>warning</span>
                   Sin email no se envían recordatorios automáticos de turnos.
@@ -600,22 +606,24 @@ export default function PacienteDetalle({
                 toda la celda y no deja espacio para el input aunque tenga
                 flex-1 — no hay espacio que ceder. Ancho fijo w-48 en el select
                 además de compartir 2 columnas, no una. */}
-            <div className="sm:col-span-2 lg:col-span-2">
-              <label className={labelCls}>Honorarios por sesión</label>
-              <div className="flex gap-2">
-                <MonedaSelector
-                  value={form.moneda_preferida as Moneda}
-                  onChange={(m) => setForm((prev) => ({ ...prev, moneda_preferida: m }))}
-                  className="w-48 shrink-0"
-                />
-                <MontoInput
-                  name="honorarios"
-                  value={form.honorarios}
-                  onChange={(val) => setForm((prev) => ({ ...prev, honorarios: val }))}
-                  className={`${inputCls} flex-1 min-w-0`}
-                />
+            {puedeVerCobros && (
+              <div className="sm:col-span-2 lg:col-span-2">
+                <label className={labelCls}>Honorarios por sesión</label>
+                <div className="flex gap-2">
+                  <MonedaSelector
+                    value={form.moneda_preferida as Moneda}
+                    onChange={(m) => setForm((prev) => ({ ...prev, moneda_preferida: m }))}
+                    className="w-48 shrink-0"
+                  />
+                  <MontoInput
+                    name="honorarios"
+                    value={form.honorarios}
+                    onChange={(val) => setForm((prev) => ({ ...prev, honorarios: val }))}
+                    className={`${inputCls} flex-1 min-w-0`}
+                  />
+                </div>
               </div>
-            </div>
+            )}
             {puedeVerCobros && (
               <div>
                 <label className={labelCls}>Política de inasistencias</label>
@@ -936,12 +944,12 @@ export default function PacienteDetalle({
           rows={[
             ['Modalidad', paciente.modalidad_tratamiento || '—'],
             ['Frecuencia', paciente.frecuencia_sesiones || '—'],
-            [
+            ...(puedeVerCobros ? [[
               'Honorario',
               paciente.honorarios != null
                 ? formatearMonto(paciente.honorarios, (paciente.moneda_preferida as Moneda) ?? 'ARS')
                 : '—',
-            ],
+            ] as [string, React.ReactNode]] : []),
             ['Diagnóstico', paciente.codigo_diagnostico || '—'],
             ['Gravedad', paciente.gravedad_estimada || '—'],
           ]}

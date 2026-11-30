@@ -7,7 +7,7 @@ import { combinarObrasSociales } from '@/lib/obras-sociales'
 import { calcularDeudaMes, resolverPoliticaInasistencia, sesionGeneraDeuda } from '@/lib/deuda'
 import { getEffectiveTerapeutaIdServer } from '@/lib/auth/getEffectiveTerapeutaId'
 import { puedeUsarPortal } from '@/lib/portal/acceso'
-import { getModulosConfig, puedeAcceder } from '@/lib/modulos'
+import { getModulosConfig, puedeAcceder, puedeUsarWhatsApp } from '@/lib/modulos'
 import { serviceClient } from '@/lib/supabase/service'
 import type { Paciente, PacienteColaboradorRow } from '@/types/database'
 
@@ -165,6 +165,8 @@ export default async function PacienteDetallePage({
   const modulos = await getModulosConfig(supabase)
   const puedeVerCobros = puedeAcceder('cobros', profile?.plan ?? '', modulos)
   const puedeVerInformes = puedeAcceder('informes', profile?.plan ?? '', modulos)
+  const mostrarRecordatorioEmail = puedeAcceder('recordatorios_email', profile?.plan ?? '', modulos)
+  const mostrarRecordatorioWhatsapp = await puedeUsarWhatsApp(supabase, efectivo.terapeutaId)
 
   const tab: PacienteTabKey =
     searchParams.tab === 'datos' ||
@@ -224,6 +226,8 @@ export default async function PacienteDetallePage({
         profObrasSociales={profObrasSociales}
         turnos={turnos}
         puedeVerCobros={puedeVerCobros}
+        mostrarRecordatorioEmail={mostrarRecordatorioEmail}
+        mostrarRecordatorioWhatsapp={mostrarRecordatorioWhatsapp}
         profesionalCobrarInasistencias={profile?.cobrar_inasistencias ?? false}
         profesionalData={profile ? {
           nombre: (profile as Record<string, unknown>).nombre as string ?? '',

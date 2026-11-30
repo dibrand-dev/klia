@@ -56,6 +56,8 @@ interface Props {
   matriculas: ProfesionalMatricula[]
   /** puedeAcceder('recordatorios_email', ...) ya resuelto server-side — plan Gratis no incluye recordatorios automáticos. */
   puedeVerRecordatorios?: boolean
+  /** puedeAcceder('cobros', ...) ya resuelto server-side — oculta el grupo "Cobros y obras sociales" del hub (plan Gratis). */
+  puedeVerCobros?: boolean
 }
 
 // ── Design helpers ────────────────────────────────────────────────────
@@ -309,7 +311,7 @@ const DIAS_SEMANA_CONFIG = [
 ]
 
 // ── Main component ─────────────────────────────────────────────────────
-export default function AjustesClient({ profile, obrasSociales, suscripcion, googleConectado, googleSyncEnabled, mpConectado, mpEmail, mpNombre, cobrosVentanaHoras, cobrosCancelacionHoras, cobrosPrecioSesion, cobrosMoneda, cobrosMessagePaciente, esColaborador = false, tiposTurnoHabilitado, tiposTurno, sedes, matriculas, puedeVerRecordatorios = true }: Props) {
+export default function AjustesClient({ profile, obrasSociales, suscripcion, googleConectado, googleSyncEnabled, mpConectado, mpEmail, mpNombre, cobrosVentanaHoras, cobrosCancelacionHoras, cobrosPrecioSesion, cobrosMoneda, cobrosMessagePaciente, esColaborador = false, tiposTurnoHabilitado, tiposTurno, sedes, matriculas, puedeVerRecordatorios = true, puedeVerCobros = true }: Props) {
   const mostrarColaboradoras = (profile.plan === 'premium' || profile.plan === 'bonificado') && !esColaborador
   const mostrarAvisoDeuda = PLANES_AVISO_DEUDA.includes(profile.plan ?? '')
   const router = useRouter()
@@ -850,9 +852,9 @@ export default function AjustesClient({ profile, obrasSociales, suscripcion, goo
   const GRUPOS: { id: string; label: string; desc: string; icon: React.ReactNode }[] = [
     { id: 'perfil', label: 'Perfil y matrícula', desc: 'Tus datos, matrícula, terminología, firma y sello.', icon: ICONS.perfil },
     { id: 'agenda', label: 'Agenda y consultorio', desc: 'Horarios, feriados, sedes y tipos de turno.', icon: ICONS.horarios },
-    { id: 'cobros', label: 'Cobros y obras sociales', desc: 'Cómo te pagan, reglas de cobro y obras sociales.', icon: ICONS.cobros },
+    ...(puedeVerCobros ? [{ id: 'cobros', label: 'Cobros y obras sociales', desc: 'Cómo te pagan, reglas de cobro y obras sociales.', icon: ICONS.cobros }] : []),
     { id: 'reservas', label: 'Reservas online', desc: 'Tu link público: bio, modalidades y precios.', icon: ICONS['link-publico'] },
-    { id: 'notif', label: 'Notificaciones', desc: 'Recordatorios a tus pacientes y avisos de cobro.', icon: ICONS.recordatorios },
+    { id: 'notif', label: 'Notificaciones', desc: puedeVerCobros ? 'Recordatorios a tus pacientes y avisos de cobro.' : 'Recordatorios a tus pacientes.', icon: ICONS.recordatorios },
     { id: 'integ', label: 'Integraciones', desc: 'Google Calendar, Drive y Mercado Pago.', icon: ICONS.integraciones },
     ...(mostrarColaboradoras ? [{ id: 'equipo', label: 'Asistentes', desc: 'Tu secretaria o asistente.', icon: ICONS.colaboradoras }] : []),
     { id: 'cuenta', label: 'Cuenta y plan', desc: 'Tu plan, facturación y seguridad.', icon: ICONS.cuenta },
@@ -1482,7 +1484,7 @@ export default function AjustesClient({ profile, obrasSociales, suscripcion, goo
             </>
           )}
 
-          {currentGroup === 'cobros' && (
+          {currentGroup === 'cobros' && puedeVerCobros && (
             <>
               <Accordion title="Cómo te pagan" desc="Mercado Pago y transferencia bancaria para cobrar tus sesiones." defaultOpen>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, padding: '4px 0 18px', borderBottom: '1px solid var(--border)', marginBottom: 18 }}>
