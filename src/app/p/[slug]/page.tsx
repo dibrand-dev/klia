@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
 import dynamicImport from 'next/dynamic'
 import Image from 'next/image'
-import { puedeUsarTiposTurno } from '@/lib/modulos'
+import { puedeUsarTiposTurno, puedeUsarWhatsApp } from '@/lib/modulos'
 import { matriculasParaMostrar, tieneMatriculaVerificada, type MatriculaParaMostrar } from '@/lib/matriculas-publicas'
 
 export const dynamic = 'force-dynamic'
@@ -46,6 +46,8 @@ export type ProfileData = {
   obrasSociales: { id: string; nombre: string }[]
   sedes: SedePublica[]
   tiposPropios: TipoPropioPublico[]
+  /** puedeUsarWhatsApp() ya resuelto server-side — oculta el opt-in de recordatorios por WhatsApp (plan Gratis). */
+  mostrarRecordatorioWhatsapp: boolean
 }
 
 export type SedePublica = {
@@ -148,6 +150,8 @@ async function getProfile(slug: string): Promise<ProfileData | null> {
     tiposPropios = (tipos ?? []).map((t) => ({ ...t, sucursalIds: sucursalIdsPorTipo[t.id] ?? [] }))
   }
 
+  const mostrarRecordatorioWhatsapp = await puedeUsarWhatsApp(supabase, data.id)
+
   return {
     id: data.id,
     nombre: data.nombre ?? '',
@@ -183,6 +187,7 @@ async function getProfile(slug: string): Promise<ProfileData | null> {
     obrasSociales: obrasSociales ?? [],
     sedes: sucursales ?? [],
     tiposPropios,
+    mostrarRecordatorioWhatsapp,
   }
 }
 

@@ -107,6 +107,15 @@ export async function POST(req: NextRequest) {
   })
 
   if (!resultado.turnoId) {
+    if (resultado.limitePacientesAlcanzado) {
+      return NextResponse.json(
+        {
+          error: 'limite_pacientes_alcanzado',
+          mensaje: 'El profesional alcanzó el límite de pacientes de su plan y no pudimos confirmar tu turno. Tu pago quedó registrado y el profesional se va a comunicar con vos.',
+        },
+        { status: 409 },
+      )
+    }
     console.error('[booking/confirmar] crearReservaDesdePago no devolvió turno para hash:', hash)
     return NextResponse.json({ error: 'No se pudo confirmar la reserva' }, { status: 500 })
   }

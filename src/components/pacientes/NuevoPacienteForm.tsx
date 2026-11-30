@@ -2,7 +2,9 @@
 
 import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
+import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
+import { parseLimitePacientesError, mensajeLimitePacientes } from '@/lib/limite-pacientes'
 import { PAISES, PLANES_POR_OS } from '@/lib/data/salud-ar'
 import type { ProfesionalObraSocial } from '@/types/database'
 import MonedaSelector from '@/components/ui/MonedaSelector'
@@ -65,13 +67,14 @@ function Toast({ msg, type }: { msg: string; type: 'success' | 'error' }) {
 
 type CoincidenciaPaciente = { id: string; nombre: string; apellido: string; activo: boolean }
 
-export default function NuevoPacienteForm({ terapeutaId, obrasSociales = [], profObrasSociales = [], esColaborador = false }: { terapeutaId: string; obrasSociales?: string[]; profObrasSociales?: ProfesionalObraSocial[]; esColaborador?: boolean }) {
+export default function NuevoPacienteForm({ terapeutaId, obrasSociales = [], profObrasSociales = [], esColaborador = false, mostrarRecordatorioEmail = true, mostrarRecordatorioWhatsapp = true }: { terapeutaId: string; obrasSociales?: string[]; profObrasSociales?: ProfesionalObraSocial[]; esColaborador?: boolean; mostrarRecordatorioEmail?: boolean; mostrarRecordatorioWhatsapp?: boolean }) {
   const router = useRouter()
   const [form, setForm] = useState(EMPTY_FORM)
   const [monedaPreferida, setMonedaPreferida] = useState<Moneda>('ARS')
   const [medicaciones, setMedicaciones] = useState<MedicacionForm[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [limiteAlcanzado, setLimiteAlcanzado] = useState(false)
   const [toast, setToast] = useState<{ msg: string; type: 'success' | 'error' } | null>(null)
   const actionBarRef = useRef<HTMLDivElement>(null)
   const { cie10, cargarCie10 } = useCie10()
@@ -187,6 +190,7 @@ export default function NuevoPacienteForm({ terapeutaId, obrasSociales = [], pro
 
     setLoading(true)
     setError(null)
+    setLimiteAlcanzado(false)
 
     try {
       const supabase = createClient()
@@ -251,7 +255,13 @@ export default function NuevoPacienteForm({ terapeutaId, obrasSociales = [], pro
 
       if (dbError || !newPacienteId) {
         console.error('Supabase insert error:', dbError)
-        setError('Error al guardar el paciente. Intentá de nuevo.')
+        const limite = parseLimitePacientesError(dbError)
+        if (limite) {
+          setError(mensajeLimitePacientes(limite))
+          setLimiteAlcanzado(true)
+        } else {
+          setError('Error al guardar el paciente. Intentá de nuevo.')
+        }
         setLoading(false)
         return
       }
@@ -383,6 +393,12 @@ export default function NuevoPacienteForm({ terapeutaId, obrasSociales = [], pro
           {error && (
             <div style={{ background: '#FFF4F2', border: '1px solid var(--coral-bg)', color: 'var(--coral-hover)', padding: '12px 14px', borderRadius: 'var(--radius-sm)', fontSize: 14 }}>
               {error}
+              {limiteAlcanzado && (
+                <>
+                  {' '}
+                  <Link href="/planes" style={{ color: 'inherit', fontWeight: 600, textDecoration: 'underline' }}>Ver planes</Link>
+                </>
+              )}
             </div>
           )}
 
@@ -430,7 +446,7 @@ export default function NuevoPacienteForm({ terapeutaId, obrasSociales = [], pro
                 {/* No disponible para colaboradoras: la RPC crear_paciente_colaborador
                     tiene un allow-list fijo de columnas y no incluye whatsapp_opt_in —
                     requeriría un cambio de SQL fuera del alcance de esta tarea. */}
-                {!esColaborador && (
+                {!esColaborador && mostrarRecordatorioWhatsapp && (
                   <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4, fontSize: 13, color: 'var(--slate)', cursor: 'pointer' }}>
                     <input
                       type="checkbox"
@@ -445,7 +461,7 @@ export default function NuevoPacienteForm({ terapeutaId, obrasSociales = [], pro
               <div className="field">
                 <label>Email</label>
                 <input name="email" type="email" value={form.email} onChange={handleChange} onBlur={handleEmailBlur} placeholder="paciente@email.com" />
-                {!form.email && (
+                {!form.email && mostrarRecordatorioEmail && (
                   <span className="hint warn">
                     <svg viewBox="0 0 24 24"><path d="M12 9v4M12 17h.01M10.3 3.9L2.8 17a1.6 1.6 0 0 0 1.4 2.4h15.6a1.6 1.6 0 0 0 1.4-2.4L13.7 3.9a1.6 1.6 0 0 0-2.8 0z" /></svg>
                     Sin email no se envían recordatorios automáticos de turnos

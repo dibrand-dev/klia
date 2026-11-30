@@ -6,6 +6,7 @@ import { resolverTipoReserva } from '@/lib/booking/resolver-tipo'
 import { isSlotAvailable } from '@/lib/booking/slot-disponible'
 import { normalizarEmail, normalizarNombre, normalizarDni, escaparIlike, elegirPacienteExistente } from '@/lib/pacientes/duplicados'
 import { validarDniReserva, validarFechaNacimientoReserva } from '@/lib/booking/validar-datos-reserva'
+import { excedeLimitePacientes, parseLimitePacientesError } from '@/lib/limite-pacientes'
 import { ARGENTINA_TZ } from '@/lib/timezone'
 import { serviceClient } from '@/lib/supabase/service'
 
@@ -132,6 +133,63 @@ export async function POST(req: NextRequest) {
 
   const tieneTransferencia = !!(profile.transferencia_banco && profile.transferencia_alias && profile.transferencia_titular)
 
+  // 2c. Find existing paciente — se resuelve ACÁ (antes de saber si hay pago
+  // exigido) para poder chequear el tope de pacientes antes de cualquier
+  // pago, tanto en el camino directo como en el de pago exigido (que todavía
+  // no crea nada, ver más abajo). Nunca se crea un paciente nuevo si ya
+  // existe alguno con este email para este profesional. .maybeSingle()
+  // rompía con 2+ filas (profesional con varios pacientes que comparten
+  // email, ej. una familia) y terminaba creando OTRO paciente en vez de
+  // reusar uno de los existentes.
+  const emailNormalizado = normalizarEmail(email)!
+  const { data: existentes } = await db
+    .from('pacientes')
+    .select('id, obra_social, nombre, apellido, activo, created_at, dni, fecha_nacimiento')
+    .eq('terapeuta_id', profile.id)
+    .ilike('email', escaparIlike(emailNormalizado))
+
+  let existing = elegirPacienteExistente(existentes ?? [], nombre, apellido, dniValidado)
+
+  // Sin match por email: si la reserva trae DNI, buscar en toda la cartera
+  // del profesional por ese DNI (mismo patrón que /api/pacientes/verificar-duplicado).
+  // Solo se reusa si además coincide nombre y apellido — si el nombre difiere,
+  // se crea un paciente nuevo (podría ser otra persona, DNI mal tipeado o reusado).
+  if (!existing && dniValidado) {
+    const { data: porDni } = await db
+      .from('pacientes')
+      .select('id, obra_social, nombre, apellido, activo, created_at, dni, fecha_nacimiento')
+      .eq('terapeuta_id', profile.id)
+      .not('dni', 'is', null)
+
+    const nombreBuscado = normalizarNombre(nombre)
+    const apellidoBuscado = normalizarNombre(apellido)
+    existing = (porDni ?? [])
+      .slice()
+      .sort((a, b) => a.created_at.localeCompare(b.created_at))
+      .find((p) =>
+        normalizarDni(p.dni) === dniValidado
+        && normalizarNombre(p.nombre) === nombreBuscado
+        && normalizarNombre(p.apellido) === apellidoBuscado
+      ) ?? null
+  }
+
+  // 2d. Tope de pacientes — chequeo previo, sin escribir nada. Solo importa
+  // si esta reserva va a crear un paciente nuevo o reactivar uno inactivo;
+  // reusar uno ya activo no cambia el conteo, nunca bloquea. Corre ANTES de
+  // cualquier pago (tanto el camino directo de abajo como el de pago
+  // exigido, que recién crea el paciente más adelante con el pago ya
+  // aprobado) para que el paciente nunca pague sin que haya lugar.
+  const esNuevoOReactivacion = !existing || !existing.activo
+  if (esNuevoOReactivacion) {
+    const limite = await excedeLimitePacientes(db, profile.id)
+    if (limite) {
+      return NextResponse.json(
+        { error: 'limite_pacientes_alcanzado', mensaje: 'El profesional alcanzó el límite de pacientes de su plan. Por favor, contactalo directamente para coordinar tu turno.' },
+        { status: 409 },
+      )
+    }
+  }
+
   // Particular, con pago exigido y algún medio de pago disponible (MP o
   // transferencia) — el paciente y el turno se crean recién cuando el pago
   // se aprueba (crearReservaDesdePago), nunca acá. De Morgan de la condición
@@ -183,43 +241,9 @@ export async function POST(req: NextRequest) {
   // ── Camino sin cambios: sin pago exigido, sin medio de pago disponible, u
   // obra social — el paciente y el turno se crean de una, como siempre. ──
 
-  // 3. Find or create paciente — nunca crear uno nuevo si ya existe alguno con
-  // este email para este profesional. .maybeSingle() rompía con 2+ filas
-  // (profesional con varios pacientes que comparten email, ej. una familia) y
-  // terminaba creando OTRO paciente en vez de reusar uno de los existentes.
+  // 3. Create/reuse paciente — existing ya resuelto más arriba (2c), antes
+  // del chequeo de tope, para no consultarlo dos veces.
   let pacienteId: string
-
-  const emailNormalizado = normalizarEmail(email)!
-  const { data: existentes } = await db
-    .from('pacientes')
-    .select('id, obra_social, nombre, apellido, activo, created_at, dni, fecha_nacimiento')
-    .eq('terapeuta_id', profile.id)
-    .ilike('email', escaparIlike(emailNormalizado))
-
-  let existing = elegirPacienteExistente(existentes ?? [], nombre, apellido, dniValidado)
-
-  // Sin match por email: si la reserva trae DNI, buscar en toda la cartera
-  // del profesional por ese DNI (mismo patrón que /api/pacientes/verificar-duplicado).
-  // Solo se reusa si además coincide nombre y apellido — si el nombre difiere,
-  // se crea un paciente nuevo (podría ser otra persona, DNI mal tipeado o reusado).
-  if (!existing && dniValidado) {
-    const { data: porDni } = await db
-      .from('pacientes')
-      .select('id, obra_social, nombre, apellido, activo, created_at, dni, fecha_nacimiento')
-      .eq('terapeuta_id', profile.id)
-      .not('dni', 'is', null)
-
-    const nombreBuscado = normalizarNombre(nombre)
-    const apellidoBuscado = normalizarNombre(apellido)
-    existing = (porDni ?? [])
-      .slice()
-      .sort((a, b) => a.created_at.localeCompare(b.created_at))
-      .find((p) =>
-        normalizarDni(p.dni) === dniValidado
-        && normalizarNombre(p.nombre) === nombreBuscado
-        && normalizarNombre(p.apellido) === apellidoBuscado
-      ) ?? null
-  }
 
   if (existing) {
     pacienteId = existing.id
@@ -259,7 +283,17 @@ export async function POST(req: NextRequest) {
       patch.whatsapp_opt_in_origen = 'reserva_publica'
     }
     if (Object.keys(patch).length > 0) {
-      await db.from('pacientes').update(patch).eq('id', pacienteId)
+      const { error: reactivarErr } = await db.from('pacientes').update(patch).eq('id', pacienteId)
+      if (reactivarErr) {
+        console.error('[booking/crear] paciente update/reactivar error:', reactivarErr)
+        if (parseLimitePacientesError(reactivarErr)) {
+          return NextResponse.json(
+            { error: 'limite_pacientes_alcanzado', mensaje: 'El profesional alcanzó el límite de pacientes de su plan. Por favor, contactalo directamente para coordinar tu turno.' },
+            { status: 409 },
+          )
+        }
+        return NextResponse.json({ error: 'Error al registrar paciente' }, { status: 500 })
+      }
     }
   } else {
     const { data: newPaciente, error: pacErr } = await db
@@ -282,6 +316,12 @@ export async function POST(req: NextRequest) {
 
     if (pacErr || !newPaciente) {
       console.error('[booking/crear] paciente insert error:', pacErr)
+      if (parseLimitePacientesError(pacErr)) {
+        return NextResponse.json(
+          { error: 'limite_pacientes_alcanzado', mensaje: 'El profesional alcanzó el límite de pacientes de su plan. Por favor, contactalo directamente para coordinar tu turno.' },
+          { status: 409 },
+        )
+      }
       return NextResponse.json({ error: 'Error al registrar paciente' }, { status: 500 })
     }
     pacienteId = newPaciente.id

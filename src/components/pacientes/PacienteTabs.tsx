@@ -23,6 +23,8 @@ export default function PacienteTabs({
   esColaborador = false,
   puedeUsarPortal = false,
   antropometriaActiva = false,
+  puedeVerCobros = true,
+  puedeVerInformes = true,
 }: {
   pacienteId: string
   active: PacienteTabKey
@@ -33,6 +35,10 @@ export default function PacienteTabs({
   puedeUsarPortal?: boolean
   /** antropometria_activa del profesional efectivo, ya resuelto server-side (profiles.antropometria_activa ?? especialidad === 'Nutrición'). Solo gatea la solapa Antropometría — Plan Alimentario y Hábitos siguen dependiendo únicamente de showComposicion. */
   antropometriaActiva?: boolean
+  /** puedeAcceder('cobros', ...) ya resuelto server-side — oculta la solapa Facturación (plan Gratis). */
+  puedeVerCobros?: boolean
+  /** puedeAcceder('informes', ...) ya resuelto server-side — oculta la solapa Informes (plan Gratis). */
+  puedeVerInformes?: boolean
 }) {
   const router = useRouter()
   const showAdmision = ESPECIALIDADES_SALUD_MENTAL.includes(especialidad ?? '')
@@ -49,7 +55,7 @@ export default function PacienteTabs({
     { key: 'resumen', label: 'Resumen' },
     { key: 'datos', label: 'Información' },
     ...(!esColaborador ? [{ key: 'historial' as PacienteTabKey, label: 'Historial', badge: historialCount }] : []),
-    { key: 'informes', label: 'Informes' },
+    ...(puedeVerInformes ? [{ key: 'informes' as PacienteTabKey, label: 'Informes' }] : []),
     ...(tieneDrive ? [{ key: 'archivos' as PacienteTabKey, label: 'Archivos' }] : []),
     ...(showAdmision ? [{ key: 'admision' as PacienteTabKey, label: 'Admisión' }] : []),
     ...(showAntropometria ? [{ key: 'composicion' as PacienteTabKey, label: 'Antropometría' }] : []),
@@ -57,7 +63,7 @@ export default function PacienteTabs({
     ...(showComposicion ? [{ key: 'habitos' as PacienteTabKey, label: 'Hábitos' }] : []),
     ...(showRegistro ? [{ key: 'registro' as PacienteTabKey, label: 'Registro' }] : []),
     ...(showRefraccion ? [{ key: 'refraccion' as PacienteTabKey, label: 'Refracción' }] : []),
-    { key: 'facturacion', label: 'Facturación' },
+    ...(puedeVerCobros ? [{ key: 'facturacion' as PacienteTabKey, label: 'Facturación' }] : []),
     { key: 'interconsultas', label: 'Interconsultas' },
   ]
 

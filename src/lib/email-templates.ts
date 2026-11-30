@@ -539,6 +539,26 @@ export function emailSobreturnoReservaPublica(params: {
   `, 'Sobreturno por reserva online — KLIA')
 }
 
+export function emailLimitePacientesReservaPublica(params: {
+  pacienteNombre: string
+  fecha: string
+  hora: string
+  monto: number | null
+  moneda: string | null
+}): string {
+  const montoFmt = params.monto != null && params.moneda
+    ? `${params.moneda} ${params.monto.toLocaleString('es-AR')}`
+    : null
+  return baseTemplate(`
+    ${icon('⚠️', '#FEF3C7')}
+    ${h1('No pudimos confirmar una reserva por tope de pacientes')}
+    ${para(`<strong style="color:#2b2f38;font-weight:600;">${params.pacienteNombre}</strong> pagó una sesión para el ${params.fecha} a las ${params.hora} hs${montoFmt ? ` (${montoFmt})` : ''}, pero no pudimos confirmar el turno porque alcanzaste el límite de pacientes activos de tu plan.`)}
+    ${infoBox('El pago quedó registrado. Para resolverlo, pasá a un plan pago (podés hacerlo ahora mismo y confirmar el turno) o archivá un paciente para liberar un lugar. Si preferís, también podés devolver el pago y coordinar directamente con el paciente.', '#FFFBEB', '#F59E0B', '#92400E')}
+    ${cta('Ver planes &rarr;', 'https://app.klia.com.ar/planes')}
+    ${help(`Dudas: <a href="mailto:hola@klia.com.ar" style="color:#2563EB;text-decoration:none;font-weight:600;">hola@klia.com.ar</a>`)}
+  `, 'Límite de pacientes alcanzado — KLIA')
+}
+
 export function emailPagoSesionRechazada(params: {
   destinatario: 'paciente' | 'profesional'
   pacienteNombre: string

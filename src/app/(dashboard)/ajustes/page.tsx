@@ -3,7 +3,7 @@ import { createClient } from '@/lib/supabase/server'
 import { createClient as createServiceClient } from '@supabase/supabase-js'
 import AjustesClient from '@/components/ajustes/AjustesClient'
 import { getEffectiveTerapeutaIdServer } from '@/lib/auth/getEffectiveTerapeutaId'
-import { puedeUsarTiposTurno } from '@/lib/modulos'
+import { puedeUsarTiposTurno, getModulosConfig, puedeAcceder } from '@/lib/modulos'
 import type { Database } from '@/types/database'
 
 function serviceClient() {
@@ -41,6 +41,9 @@ export default async function AjustesPage() {
 
   const db = serviceClient()
   const tiposTurnoHabilitado = await puedeUsarTiposTurno(db, (p.plan as string | null) ?? '')
+  const modulos = await getModulosConfig(db)
+  const puedeVerRecordatorios = puedeAcceder('recordatorios_email', (p.plan as string | null) ?? '', modulos)
+  const puedeVerCobros = puedeAcceder('cobros', (p.plan as string | null) ?? '', modulos)
   const [{ data: tiposTurno }, { data: sedesActivas }] = await Promise.all([
     db
       .from('tipos_turno')
@@ -89,6 +92,8 @@ export default async function AjustesPage() {
       tiposTurno={tiposTurnoConSedes}
       sedes={sedesActivas ?? []}
       matriculas={matriculas ?? []}
+      puedeVerRecordatorios={puedeVerRecordatorios}
+      puedeVerCobros={puedeVerCobros}
     />
   )
 }

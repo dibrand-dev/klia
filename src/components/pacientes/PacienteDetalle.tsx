@@ -6,6 +6,7 @@ import PhoneInput from 'react-phone-number-input'
 import 'react-phone-number-input/style.css'
 import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
+import Link from 'next/link'
 import { format, parseISO, differenceInYears } from 'date-fns'
 import { es } from 'date-fns/locale'
 import { createClient } from '@/lib/supabase/client'
@@ -19,6 +20,7 @@ import FirmaUploader from '@/components/ui/FirmaUploader'
 import MonedaSelector from '@/components/ui/MonedaSelector'
 import MontoInput from '@/components/ui/MontoInput'
 import FechaNacimientoInput from '@/components/ui/FechaNacimientoInput'
+import { parseLimitePacientesError, mensajeLimitePacientes } from '@/lib/limite-pacientes'
 import { type Moneda, formatearMonto, parsearMontoInput, formatearMontoInputInicial } from '@/lib/monedas'
 import { calcularDeudaMes, resolverPoliticaInasistencia } from '@/lib/deuda'
 import ArchivosTab from './ArchivosTab'
@@ -112,6 +114,9 @@ export default function PacienteDetalle({
   obrasSociales = [],
   profObrasSociales = [],
   turnos = [],
+  puedeVerCobros = true,
+  mostrarRecordatorioEmail = true,
+  mostrarRecordatorioWhatsapp = true,
   profesionalCobrarInasistencias = false,
   profesionalData = null,
   turnoRecurrente = null,
@@ -125,6 +130,12 @@ export default function PacienteDetalle({
   obrasSociales?: string[]
   profObrasSociales?: ProfesionalObraSocial[]
   turnos?: TurnoRow[]
+  /** puedeAcceder('cobros', ...) ya resuelto server-side — oculta "Política de inasistencias"/"Honorario" (plan Gratis). */
+  puedeVerCobros?: boolean
+  /** puedeAcceder('recordatorios_email', ...) ya resuelto server-side — oculta el aviso de recordatorio por email (plan Gratis). */
+  mostrarRecordatorioEmail?: boolean
+  /** puedeUsarWhatsApp() ya resuelto server-side — oculta el checkbox de opt-in de WhatsApp (plan Gratis). */
+  mostrarRecordatorioWhatsapp?: boolean
   profesionalCobrarInasistencias?: boolean
   profesionalData?: ProfesionalData | null
   turnoRecurrente?: { dia_semana: number; hora: string } | null
@@ -150,6 +161,7 @@ export default function PacienteDetalle({
   const [checkingSeriesActivas, setCheckingSeriesActivas] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [limiteAlcanzado, setLimiteAlcanzado] = useState(false)
 
   const planesDisponibles = PLANES_POR_OS[form.obra_social] ?? []
 
@@ -215,6 +227,7 @@ export default function PacienteDetalle({
     e.preventDefault()
     setLoading(true)
     setError(null)
+    setLimiteAlcanzado(false)
     const supabase = createClient()
     const datosContacto = {
       nombre: form.nombre,
@@ -270,7 +283,13 @@ export default function PacienteDetalle({
       dbError = error
     }
     if (dbError) {
-      setError('Error al guardar los cambios. Intentá de nuevo.')
+      const limite = parseLimitePacientesError(dbError)
+      if (limite) {
+        setError(mensajeLimitePacientes(limite))
+        setLimiteAlcanzado(true)
+      } else {
+        setError('Error al guardar los cambios. Intentá de nuevo.')
+      }
       setLoading(false)
       return
     }
@@ -393,11 +412,6 @@ export default function PacienteDetalle({
           {planesDisponibles.map((p) => <option key={p} value={p} />)}
         </datalist>
         <form onSubmit={handleGuardar} className="mt-6 flex flex-col gap-6 pb-10">
-        {error && (
-          <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm">
-            {error}
-          </div>
-        )}
 
         {/* Datos de identidad */}
         <FormCard title="Datos de Identidad" icon="badge">
@@ -430,7 +444,7 @@ export default function PacienteDetalle({
               {/* No disponible para colaboradoras: la RPC actualizar_paciente_colaborador
                   tiene un allow-list fijo de columnas y no incluye whatsapp_opt_in —
                   requeriría un cambio de SQL fuera del alcance de esta tarea. */}
-              {!esColaborador && (
+              {!esColaborador && mostrarRecordatorioWhatsapp && (
                 <label className="mt-1.5 flex items-center gap-2 text-xs text-on-surface-variant cursor-pointer">
                   <input
                     type="checkbox"
@@ -445,7 +459,7 @@ export default function PacienteDetalle({
             <div>
               <label className={labelCls}>Email</label>
               <input name="email" type="email" value={form.email} onChange={handleChange} placeholder="paciente@email.com" className={inputCls} />
-              {!form.email && (
+              {!form.email && mostrarRecordatorioEmail && (
                 <p className="mt-1.5 text-xs text-amber-600 flex items-center gap-1">
                   <span className="material-symbols-outlined" style={{ fontSize: 14 }}>warning</span>
                   Sin email no se envían recordatorios automáticos de turnos.
@@ -592,56 +606,60 @@ export default function PacienteDetalle({
                 toda la celda y no deja espacio para el input aunque tenga
                 flex-1 — no hay espacio que ceder. Ancho fijo w-48 en el select
                 además de compartir 2 columnas, no una. */}
-            <div className="sm:col-span-2 lg:col-span-2">
-              <label className={labelCls}>Honorarios por sesión</label>
-              <div className="flex gap-2">
-                <MonedaSelector
-                  value={form.moneda_preferida as Moneda}
-                  onChange={(m) => setForm((prev) => ({ ...prev, moneda_preferida: m }))}
-                  className="w-48 shrink-0"
-                />
-                <MontoInput
-                  name="honorarios"
-                  value={form.honorarios}
-                  onChange={(val) => setForm((prev) => ({ ...prev, honorarios: val }))}
-                  className={`${inputCls} flex-1 min-w-0`}
-                />
+            {puedeVerCobros && (
+              <div className="sm:col-span-2 lg:col-span-2">
+                <label className={labelCls}>Honorarios por sesión</label>
+                <div className="flex gap-2">
+                  <MonedaSelector
+                    value={form.moneda_preferida as Moneda}
+                    onChange={(m) => setForm((prev) => ({ ...prev, moneda_preferida: m }))}
+                    className="w-48 shrink-0"
+                  />
+                  <MontoInput
+                    name="honorarios"
+                    value={form.honorarios}
+                    onChange={(val) => setForm((prev) => ({ ...prev, honorarios: val }))}
+                    className={`${inputCls} flex-1 min-w-0`}
+                  />
+                </div>
               </div>
-            </div>
-            <div>
-              <label className={labelCls}>Política de inasistencias</label>
-              <div className="space-y-2">
-                {[
-                  { value: 'null', label: 'Usar configuración global', desc: 'Aplica la política general de tu cuenta' },
-                  { value: 'true', label: 'Cobrar inasistencias', desc: 'Las sesiones no asistidas generan deuda' },
-                  { value: 'false', label: 'No cobrar inasistencias', desc: 'Las sesiones no asistidas no generan deuda' },
-                ].map((opt) => {
-                  const current = form.cobrar_inasistencias === null ? 'null' : String(form.cobrar_inasistencias)
-                  const active = current === opt.value
-                  return (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      onClick={() => setForm((prev) => ({
-                        ...prev,
-                        cobrar_inasistencias: opt.value === 'null' ? null : opt.value === 'true',
-                      }))}
-                      className={cn(
-                        'w-full text-left px-3 py-2.5 rounded-lg border text-sm transition-colors',
-                        active
-                          ? 'border-primary bg-primary/5 text-primary'
-                          : 'border-outline-variant/20 bg-surface-container-high text-on-surface hover:border-primary/40'
-                      )}
-                    >
-                      <span className="font-medium">{opt.label}</span>
-                      <span className={cn('block text-xs mt-0.5', active ? 'text-primary/70' : 'text-on-surface-variant')}>
-                        {opt.desc}
-                      </span>
-                    </button>
-                  )
-                })}
+            )}
+            {puedeVerCobros && (
+              <div>
+                <label className={labelCls}>Política de inasistencias</label>
+                <div className="space-y-2">
+                  {[
+                    { value: 'null', label: 'Usar configuración global', desc: 'Aplica la política general de tu cuenta' },
+                    { value: 'true', label: 'Cobrar inasistencias', desc: 'Las sesiones no asistidas generan deuda' },
+                    { value: 'false', label: 'No cobrar inasistencias', desc: 'Las sesiones no asistidas no generan deuda' },
+                  ].map((opt) => {
+                    const current = form.cobrar_inasistencias === null ? 'null' : String(form.cobrar_inasistencias)
+                    const active = current === opt.value
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => setForm((prev) => ({
+                          ...prev,
+                          cobrar_inasistencias: opt.value === 'null' ? null : opt.value === 'true',
+                        }))}
+                        className={cn(
+                          'w-full text-left px-3 py-2.5 rounded-lg border text-sm transition-colors',
+                          active
+                            ? 'border-primary bg-primary/5 text-primary'
+                            : 'border-outline-variant/20 bg-surface-container-high text-on-surface hover:border-primary/40'
+                        )}
+                      >
+                        <span className="font-medium">{opt.label}</span>
+                        <span className={cn('block text-xs mt-0.5', active ? 'text-primary/70' : 'text-on-surface-variant')}>
+                          {opt.desc}
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
               </div>
-            </div>
+            )}
           </div>
         </FormCard>
 
@@ -763,6 +781,18 @@ export default function PacienteDetalle({
             </div>
           )}
         </FormCard>
+
+        {error && (
+          <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm">
+            {error}
+            {limiteAlcanzado && (
+              <>
+                {' '}
+                <Link href="/planes" className="underline font-semibold">Ver planes</Link>
+              </>
+            )}
+          </div>
+        )}
 
         <div className="flex gap-3 pt-1">
           <button type="button" onClick={handleCancelar} className="btn-secondary flex-1 justify-center py-2.5">
@@ -914,12 +944,12 @@ export default function PacienteDetalle({
           rows={[
             ['Modalidad', paciente.modalidad_tratamiento || '—'],
             ['Frecuencia', paciente.frecuencia_sesiones || '—'],
-            [
+            ...(puedeVerCobros ? [[
               'Honorario',
               paciente.honorarios != null
                 ? formatearMonto(paciente.honorarios, (paciente.moneda_preferida as Moneda) ?? 'ARS')
                 : '—',
-            ],
+            ] as [string, React.ReactNode]] : []),
             ['Diagnóstico', paciente.codigo_diagnostico || '—'],
             ['Gravedad', paciente.gravedad_estimada || '—'],
           ]}

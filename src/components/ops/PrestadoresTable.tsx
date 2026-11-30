@@ -11,10 +11,10 @@ import type { ProfileWithLastSignIn } from '@/types/database'
 import SlideOver from '@/components/ui/SlideOver'
 
 type EstadoCuenta = 'trial' | 'activa' | 'bloqueada' | 'cancelada' | 'eliminada'
-type Plan = 'esencial' | 'profesional' | 'premium' | 'bonificado'
+type Plan = 'esencial' | 'profesional' | 'premium' | 'bonificado' | 'gratis'
 type Row = ProfileWithLastSignIn
 
-const PLAN_RANK: Record<Plan, number> = { esencial: 0, profesional: 1, premium: 2, bonificado: 3 }
+const PLAN_RANK: Record<Plan, number> = { gratis: 0, esencial: 1, profesional: 2, premium: 3, bonificado: 4 }
 const ESTADO_RANK: Record<EstadoCuenta, number> = { bloqueada: 0, trial: 1, activa: 2, cancelada: 3, eliminada: 4 }
 
 type SortKey = 'nombre' | 'especialidad' | 'plan' | 'estado' | 'created_at' | 'last_sign_in_at'
@@ -116,6 +116,7 @@ function OnboardingBadge({ row }: { row: Row }) {
 
 function PlanBadge({ plan }: { plan: Plan }) {
   const styles: Record<Plan, string> = {
+    gratis: 'bg-surface-container text-on-surface-variant',
     esencial: 'bg-surface-container text-on-surface-variant',
     profesional: 'bg-blue-50 text-blue-700',
     premium: 'bg-purple-50 text-purple-700',
@@ -274,7 +275,7 @@ function SuscripcionPanel({ prestador, onClose, onSaved }: {
               onChange={(e) => {
                 const p = e.target.value as Plan
                 setPlan(p)
-                if (p === 'bonificado') {
+                if (p === 'bonificado' || p === 'gratis') {
                   setEstado('activa')
                   setTrialFin('')
                   setSuscripcionFin('')
@@ -286,6 +287,7 @@ function SuscripcionPanel({ prestador, onClose, onSaved }: {
               <option value="profesional">Profesional</option>
               <option value="premium">Premium</option>
               <option value="bonificado">Bonificado</option>
+              <option value="gratis">Gratis</option>
             </select>
           </div>
 

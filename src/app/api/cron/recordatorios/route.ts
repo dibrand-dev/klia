@@ -5,8 +5,9 @@ import { emailRecordatorioTurno } from '@/lib/email-templates'
 import { ventanaDiaSiguienteAR } from '@/lib/tz'
 import { verificarCron } from '@/lib/cron-auth'
 import { whatsappDb, normalizarTelefonoAR, resolverPhoneNumberId, enviarTemplateRecordatorio } from '@/lib/whatsapp'
-import { puedeUsarWhatsApp } from '@/lib/modulos'
+import { puedeUsarWhatsApp, puedeAcceder, getModulosConfig } from '@/lib/modulos'
 import { hayCupoWhatsapp, CUPOS_RECORDATORIOS_MES, CUPO_TRIAL } from '@/lib/whatsapp-cupos'
+import type { ModuloConfig } from '@/types/database'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -52,7 +53,8 @@ async function procesarMail(
   supabase: SupabaseClient,
   turno: TurnoRecordatorio,
   APP_URL: string,
-): Promise<{ resultado: 'enviado' | 'fallido' | 'omitido'; error?: string }> {
+  modulos: ModuloConfig[],
+): Promise<{ resultado: 'enviado' | 'fallido' | 'omitido' | 'no_aplica'; error?: string; motivo?: string }> {
   const paciente = turno.paciente
   const terapeuta = turno.terapeuta
 
@@ -61,6 +63,15 @@ async function procesarMail(
   }
   if (!terapeuta?.nombre) {
     return { resultado: 'fallido', error: `turno ${turno.id}: terapeuta sin datos` }
+  }
+
+  // Gate de plan — antes del reclamo atómico, mismo criterio que
+  // procesarWhatsapp: nunca marca recordatorio_enviado ni cuenta como
+  // fallido, el turno queda disponible para re-evaluarse en corridas
+  // futuras (ej. si el profesional cambia de plan antes de la fecha).
+  // modulos ya viene cacheado una sola vez por corrida del cron (ver GET).
+  if (!puedeAcceder('recordatorios_email', terapeuta.plan ?? '', modulos)) {
+    return { resultado: 'no_aplica', motivo: 'plan_sin_recordatorios' }
   }
 
   // Reclamo atómico: solo se envía si este turno sigue pendiente/confirmado
@@ -281,6 +292,7 @@ export async function GET(req: NextRequest) {
   let enviados = 0
   let fallidos = 0
   let omitidos = 0
+  let planSinRecordatoriosEmail = 0
   const errores: string[] = []
 
   let enviadosWhatsapp = 0
@@ -294,6 +306,10 @@ export async function GET(req: NextRequest) {
   // Supabase por cada uno. Ver src/lib/whatsapp-cupos.ts.
   const cupoCache = new Map<string, number>()
 
+  // modulos_config cacheado una sola vez por corrida — no una query por
+  // turno (mismo criterio que cupoCache de arriba).
+  const modulos = await getModulosConfig(supabase)
+
   for (const turno of (turnos ?? []) as unknown as TurnoRecordatorio[]) {
     // Ajuste global del profesional — null/undefined se trata como true
     // (comportamiento de siempre). Si está en false, se saltea el turno
@@ -304,9 +320,10 @@ export async function GET(req: NextRequest) {
       continue
     }
 
-    const rMail = await procesarMail(supabase, turno, APP_URL)
+    const rMail = await procesarMail(supabase, turno, APP_URL, modulos)
     if (rMail.resultado === 'enviado') enviados++
     else if (rMail.resultado === 'fallido') { fallidos++; if (rMail.error) errores.push(rMail.error) }
+    else if (rMail.resultado === 'no_aplica' && rMail.motivo === 'plan_sin_recordatorios') planSinRecordatoriosEmail++
     else omitidos++
 
     // El canal WhatsApp corre siempre, sin importar cómo salió el mail — un
@@ -327,6 +344,12 @@ export async function GET(req: NextRequest) {
     total: turnos?.length ?? 0,
     timestamp: new Date().toISOString(),
     errores,
+    // Nuevo, aditivo — no reemplaza enviados/fallidos/omitidos de arriba
+    // (ya consumidos por monitoreo existente), solo suma el contador del
+    // gate de plan para el canal mail.
+    email: {
+      plan_sin_recordatorios: planSinRecordatoriosEmail,
+    },
     whatsapp: {
       enviados: enviadosWhatsapp,
       fallidos: fallidosWhatsapp,

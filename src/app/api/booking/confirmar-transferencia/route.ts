@@ -61,10 +61,17 @@ export async function POST(req: NextRequest) {
   // comportamiento que siempre tuvo este medio (queda 'pendiente', espera
   // confirmación manual del profesional en Agenda), solo que ahora arrancan
   // desde la reserva en vez de ya existir desde booking/crear.
-  const pacienteId = await crearOReusarPacienteDesdeReserva(db, reserva)
-  if (!pacienteId) {
+  const resultadoPaciente = await crearOReusarPacienteDesdeReserva(db, reserva)
+  if (!resultadoPaciente.pacienteId) {
+    if (resultadoPaciente.limiteAlcanzado) {
+      return NextResponse.json(
+        { error: 'limite_pacientes_alcanzado', mensaje: 'El profesional alcanzó el límite de pacientes de su plan. Por favor, contactalo directamente para coordinar tu turno.' },
+        { status: 409 },
+      )
+    }
     return NextResponse.json({ error: 'Error al registrar paciente' }, { status: 500 })
   }
+  const pacienteId = resultadoPaciente.pacienteId
 
   const tipoTurnoColumn = reserva.tipo_turno_id ? 'sesion' : (reserva.tipo_turno === 'sesion' ? 'sesion' : 'entrevista')
 

@@ -6,6 +6,7 @@ import type { Database } from '@/types/database'
 import { format, parseISO } from 'date-fns'
 import { es } from 'date-fns/locale'
 import { getEffectiveTerapeutaIdServer } from '@/lib/auth/getEffectiveTerapeutaId'
+import { tieneAccesoModulo } from '@/lib/modulos'
 
 export const runtime = 'nodejs'
 
@@ -39,6 +40,10 @@ export async function POST(req: NextRequest) {
   const supabase = createClient()
   const efectivo = await getEffectiveTerapeutaIdServer(supabase)
   if (!efectivo) return NextResponse.json({ error: 'No autenticado' }, { status: 401 })
+
+  if (!(await tieneAccesoModulo(supabase, 'informes', efectivo.terapeutaId))) {
+    return NextResponse.json({ error: 'plan_no_incluye_modulo', modulo: 'informes' }, { status: 403 })
+  }
 
   const body = await req.json() as {
     paciente_id: string

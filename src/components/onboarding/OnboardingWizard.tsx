@@ -109,10 +109,29 @@ export default function OnboardingWizard({
     setCodigoLoading(true)
     setCodigoError(null)
     try {
+      const codigo = codigoInput.trim()
+
+      // Primero como código de plan (ej. plan Gratis) — si no es un código de
+      // plan válido (codigo_invalido), se reintenta como código de descuento
+      // institucional.
+      const resPlan = await fetch('/api/codigo-plan/canjear', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ codigo }),
+      })
+      const dataPlan = await resPlan.json() as { ok?: boolean; error?: string; codigo_error?: string }
+      if (resPlan.ok && dataPlan.ok) {
+        router.push('/dashboard')
+        return
+      }
+      if (dataPlan.codigo_error && dataPlan.codigo_error !== 'codigo_invalido') {
+        throw new Error(dataPlan.error ?? 'No se pudo canjear el código.')
+      }
+
       const res = await fetch('/api/codigo-descuento/aplicar', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ codigo: codigoInput.trim() }),
+        body: JSON.stringify({ codigo }),
       })
       const data = await res.json() as { ok?: boolean; porcentaje_descuento?: number; error?: string }
       if (!res.ok || !data.ok) throw new Error(data.error ?? 'No se pudo aplicar el código.')

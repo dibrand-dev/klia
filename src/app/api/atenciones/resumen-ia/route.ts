@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { GoogleGenerativeAI } from '@google/generative-ai'
 import { getEffectiveTerapeutaIdServer } from '@/lib/auth/getEffectiveTerapeutaId'
+import { tieneAccesoModulo } from '@/lib/modulos'
 
 export const runtime = 'nodejs'
 
@@ -10,6 +11,10 @@ export async function POST(req: NextRequest) {
   const supabase = createClient()
   const efectivo = await getEffectiveTerapeutaIdServer(supabase)
   if (!efectivo) return NextResponse.json({ error: 'No autenticado' }, { status: 401 })
+
+  if (!(await tieneAccesoModulo(supabase, 'atenciones', efectivo.terapeutaId))) {
+    return NextResponse.json({ error: 'plan_no_incluye_modulo', modulo: 'atenciones' }, { status: 403 })
+  }
 
   const { turno_id, paciente_id } = await req.json() as { turno_id?: string; paciente_id?: string }
   if (!turno_id || !paciente_id) {

@@ -4,10 +4,11 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { ModuloConfig } from '@/types/database'
 
-const PLANES = ['esencial', 'profesional', 'premium', 'bonificado'] as const
+const PLANES = ['gratis', 'esencial', 'profesional', 'premium', 'bonificado'] as const
 type Plan = typeof PLANES[number]
 
 const PLAN_LABEL: Record<Plan, string> = {
+  gratis: 'Gratis',
   esencial: 'Esencial',
   profesional: 'Profesional',
   premium: 'Premium',
@@ -15,6 +16,7 @@ const PLAN_LABEL: Record<Plan, string> = {
 }
 
 const PLAN_COLOR: Record<Plan, string> = {
+  gratis:       'bg-surface-container text-on-surface-variant border-outline-variant',
   esencial:     'bg-blue-50 text-blue-700 border-blue-200',
   profesional:  'bg-violet-50 text-violet-700 border-violet-200',
   premium:      'bg-amber-50 text-amber-700 border-amber-200',
