@@ -490,8 +490,12 @@ Todo módulo que trate datos personales de pacientes o profesionales debe:
 - **Seguridad**: RLS habilitado en todas las tablas de Supabase que contengan datos personales. Ninguna tabla con datos sensibles accesible sin autenticación.
 
 ## Ultimos cambios
-_Actualizado el 2026-11-29_
+_Actualizado el 2026-12-01_
 
 ```
-11e1d66 docs: CLAUDE.md - commits del dia 2026-11-28
+fc95b13 fix: quitar vencimiento de 7 días de reservas pendientes (pendiente de rediseño: aviso + criterio por fecha del turno)
+a930721 feat: tope de pacientes por código de plan, avisos de cupo gratis y fix card eliminada
+e46a231 docs: CLAUDE.md - Plan Gratis (plan, canje, tope de pacientes, gates)
+f6c74bc fix: plan gratis — recordatorios y honorario ocultos en ficha, hub de Ajustes sin cobros
+0ab66b9 fix: plan gratis — 409 de límite en reserva pública, gate de cobros en ficha y API, error de reactivación, precios desde planes, UI de recordatorios
 ```
