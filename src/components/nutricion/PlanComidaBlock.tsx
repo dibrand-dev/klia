@@ -6,6 +6,11 @@ import { useVademecumAlimentos, type AlimentoVademecum } from '@/lib/hooks/useVa
 import FoodThumb from '@/components/nutricion/FoodThumb'
 import './plan-comida-block.css'
 
+// imagen_resuelta_url no es una columna real — la agrega
+// GET /api/planes-alimentarios/[id] al resolver, para ítems texto_libre, una
+// imagen ya generada de un alimento del Vademécum con el mismo nombre.
+export type ItemConImagenResuelta = PlanComidaItem & { imagen_resuelta_url?: string | null }
+
 export type ComidaConItems = {
   id: string
   plan_id: string
@@ -14,7 +19,7 @@ export type ComidaConItems = {
   hora: string | null
   nota: string | null
   orden: number
-  plan_comida_items: PlanComidaItem[]
+  plan_comida_items: ItemConImagenResuelta[]
 }
 
 interface Props {
@@ -420,7 +425,7 @@ const miniStyle: React.CSSProperties = {
 function ItemRow({
   item, alimento, onRegistrarAlimento, onEliminar, onChanged, readOnly = false,
 }: {
-  item: PlanComidaItem
+  item: ItemConImagenResuelta
   alimento: AlimentoVademecum | undefined
   onRegistrarAlimento: (a: AlimentoVademecum) => void
   onEliminar: () => void
@@ -479,7 +484,7 @@ function ItemRow({
   if (item.tipo === 'texto_libre') {
     return (
       <div className={`pcb-row free ${readOnly ? 'ro' : 'ed'}`}>
-        <FoodThumb size={readOnly ? 48 : 36} src={null} />
+        <FoodThumb size={readOnly ? 48 : 36} src={item.imagen_resuelta_url ?? null} />
         <input
           value={textoLibre}
           onChange={(e) => setTextoLibre(e.target.value)}
