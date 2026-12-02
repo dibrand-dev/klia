@@ -79,9 +79,31 @@ function PortalActivarContent() {
       const supabase = createClient()
       const { error: updateError } = await supabase.auth.updateUser({ password })
       if (updateError) {
-        setError('No pudimos activar tu cuenta. Intentá de nuevo.')
-        setLoading(false)
-        return
+        // same_password (ej. ya activó por "Olvidé mi contraseña" y vuelve a
+        // poner la misma clave aquí): Supabase lo rechaza con 422, pero para
+        // este flujo no es un error real — la cuenta ya tiene esa clave, así
+        // que seguimos como si el paso de contraseña hubiera salido bien.
+        const esMismaClave = updateError.code === 'same_password'
+          || /new password should be different/i.test(updateError.message)
+        if (!esMismaClave) {
+          console.error('[portal/activar] updateUser falló:', updateError.code, updateError.status)
+
+          const esSesionInvalida = updateError.status === 401 || updateError.status === 403
+            || updateError.code === 'session_not_found'
+            || /session/i.test(updateError.message)
+          const esPasswordInvalida = updateError.code === 'weak_password'
+            || /password/i.test(updateError.message)
+
+          if (esSesionInvalida) {
+            setError('Tu sesión venció. Entrá desde "Olvidé mi contraseña" o pedile a tu profesional que te reenvíe la invitación.')
+          } else if (esPasswordInvalida) {
+            setError('Esa contraseña no es válida. Probá con otra.')
+          } else {
+            setError('No pudimos activar tu cuenta. Intentá de nuevo.')
+          }
+          setLoading(false)
+          return
+        }
       }
     }
 
