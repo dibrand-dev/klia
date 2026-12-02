@@ -8,6 +8,7 @@ import { serviceClient } from '@/lib/supabase/service'
 import type { ComidaPlan, ItemComida, DatosPlanAlimentario } from '@/lib/planillas/plan-alimentario'
 import { formatNombreCompleto } from '@/lib/utils'
 import { compararComidas, compararItems } from '@/lib/nutricion/orden-comidas'
+import { obtenerCatalogoConImagen, resolverImagenTextoLibre } from '@/lib/texto-libre-imagen'
 
 type Db = ReturnType<typeof serviceClient>
 
@@ -123,13 +124,29 @@ export async function obtenerDatosPlanAlimentario(
     for (const a of alimentos ?? []) alimentoPorId.set(String(a.id), { nombre: a.nombre, imageUrl: a.image_url })
   }
 
+  // Planes modo simple: los ítems texto_libre no tienen alimento_id, pero su
+  // nombre puede coincidir con un alimento del Vademécum que ya tiene imagen
+  // generada — nunca se genera una nueva, solo se reusa si matchea con
+  // certeza (ver resolverImagenTextoLibre). Catálogo (~65 filas) una sola
+  // vez por request, nunca por ítem.
+  const catalogoConImagen = await obtenerCatalogoConImagen(db)
+  const imagenPorTexto = new Map<string, string | null>()
+  function imagenParaTexto(contenidoTexto: string): string | null {
+    if (!imagenPorTexto.has(contenidoTexto)) {
+      imagenPorTexto.set(contenidoTexto, resolverImagenTextoLibre(contenidoTexto, catalogoConImagen)?.imageUrl ?? null)
+    }
+    return imagenPorTexto.get(contenidoTexto)!
+  }
+
   const comidas: ComidaPlan[] = [...comidasRaw].sort(compararComidas).map((comida) => {
     const items: ItemComida[] = [...(comida.plan_comida_items ?? [])].sort(compararItems).map((item) => {
       const alimento = item.tipo === 'alimento' && item.alimento_id ? alimentoPorId.get(String(item.alimento_id)) : undefined
       const nombre = item.tipo === 'alimento' && item.alimento_id
         ? (alimento?.nombre ?? 'Alimento sin nombre cargado')
         : (item.contenido_texto ?? '')
-      return { tipo: item.tipo, nombre, cantidadGramos: item.cantidad_gramos, imageUrl: alimento?.imageUrl ?? null }
+      const imageUrl = alimento?.imageUrl
+        ?? (item.tipo === 'texto_libre' && item.contenido_texto ? imagenParaTexto(item.contenido_texto) : null)
+      return { tipo: item.tipo, nombre, cantidadGramos: item.cantidad_gramos, imageUrl }
     })
     return {
       diaSemana: comida.dia_semana,
