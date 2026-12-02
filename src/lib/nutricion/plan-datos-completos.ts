@@ -8,7 +8,7 @@ import { serviceClient } from '@/lib/supabase/service'
 import type { ComidaPlan, ItemComida, DatosPlanAlimentario } from '@/lib/planillas/plan-alimentario'
 import { formatNombreCompleto } from '@/lib/utils'
 import { compararComidas, compararItems } from '@/lib/nutricion/orden-comidas'
-import { obtenerCatalogoConImagen, resolverImagenTextoLibre } from '@/lib/texto-libre-imagen'
+import { obtenerCatalogoConImagen, obtenerAliasConImagen, resolverImagenTextoLibre } from '@/lib/texto-libre-imagen'
 
 type Db = ReturnType<typeof serviceClient>
 
@@ -129,11 +129,14 @@ export async function obtenerDatosPlanAlimentario(
   // generada — nunca se genera una nueva, solo se reusa si matchea con
   // certeza (ver resolverImagenTextoLibre). Catálogo (~65 filas) una sola
   // vez por request, nunca por ítem.
-  const catalogoConImagen = await obtenerCatalogoConImagen(db)
+  const [catalogoConImagen, catalogoAlias] = await Promise.all([
+    obtenerCatalogoConImagen(db),
+    obtenerAliasConImagen(db),
+  ])
   const imagenPorTexto = new Map<string, string | null>()
   function imagenParaTexto(contenidoTexto: string): string | null {
     if (!imagenPorTexto.has(contenidoTexto)) {
-      imagenPorTexto.set(contenidoTexto, resolverImagenTextoLibre(contenidoTexto, catalogoConImagen)?.imageUrl ?? null)
+      imagenPorTexto.set(contenidoTexto, resolverImagenTextoLibre(contenidoTexto, catalogoConImagen, catalogoAlias)?.imageUrl ?? null)
     }
     return imagenPorTexto.get(contenidoTexto)!
   }
