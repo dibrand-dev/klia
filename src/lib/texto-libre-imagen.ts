@@ -45,9 +45,73 @@ export async function obtenerCatalogoConImagen(
   return catalogo
 }
 
+// Imágenes genéricas por nombre (alimento_imagenes_genericas +
+// alimento_imagenes_alias) — para ítems de texto libre que no corresponden
+// a un alimento puntual del vademécum (platos preparados, "pollo",
+// "atún", etc.). Un alias resuelve a una clave con una sola imagen
+// genérica compartida por todas las variantes que matchean ese patrón.
+export type AliasConImagen = {
+  clave: string
+  patron: string
+  tipo: 'exacto' | 'prefijo'
+  imageUrl: string
+}
+
+let cacheAlias: { data: AliasConImagen[]; expiresAt: number } | null = null
+let aliasErrorLogueado = false
+
+// Tolerante a que las tablas todavía no existan (producción, al momento de
+// escribir esto, todavía no las tiene — se crean primero en staging). Si la
+// consulta falla por lo que sea, se loguea una sola vez por instancia del
+// server y se sigue como si no hubiera alias — nunca rompe la resolución
+// por vademécum.
+export async function obtenerAliasConImagen(
+  db: ReturnType<typeof serviceClient> = serviceClient(),
+): Promise<AliasConImagen[]> {
+  if (cacheAlias && cacheAlias.expiresAt > Date.now()) return cacheAlias.data
+
+  try {
+    const [{ data: genericas, error: errorGenericas }, { data: alias, error: errorAlias }] = await Promise.all([
+      db
+        .from('alimento_imagenes_genericas')
+        .select('clave, image_url')
+        .eq('image_status', 'ready')
+        .not('image_url', 'is', null),
+      db.from('alimento_imagenes_alias').select('patron, tipo, clave'),
+    ])
+    if (errorGenericas) throw errorGenericas
+    if (errorAlias) throw errorAlias
+
+    const imagenPorClave = new Map<string, string>()
+    for (const g of genericas ?? []) {
+      if (g.image_url) imagenPorClave.set(g.clave, g.image_url)
+    }
+
+    const catalogo: AliasConImagen[] = []
+    for (const a of alias ?? []) {
+      if (a.tipo !== 'exacto' && a.tipo !== 'prefijo') continue
+      const imageUrl = imagenPorClave.get(a.clave)
+      if (!imageUrl) continue // clave sin imagen lista todavía — no participa
+      catalogo.push({ clave: a.clave, patron: a.patron, tipo: a.tipo, imageUrl })
+    }
+
+    cacheAlias = { data: catalogo, expiresAt: Date.now() + CACHE_TTL_MS }
+    return catalogo
+  } catch (err) {
+    if (!aliasErrorLogueado) {
+      console.error('[texto-libre-imagen] No se pudo cargar alimento_imagenes_alias/genericas (¿tablas no creadas todavía en este entorno?):', err)
+      aliasErrorLogueado = true
+    }
+    cacheAlias = { data: [], expiresAt: Date.now() + CACHE_TTL_MS }
+    return []
+  }
+}
+
 // Solo para tests — evita que una corrida pise el cache de otra.
 export function limpiarCacheCatalogo(): void {
   cache = null
+  cacheAlias = null
+  aliasErrorLogueado = false
 }
 
 const UNIDADES = 'unidad(?:es)?|gramos?|g|kg|ml|l|cucharadas?|tazas?|porciones?|porci[oó]n(?:es)?'
@@ -86,15 +150,52 @@ function contieneCrudoOFresco(nombreNormalizado: string): boolean {
   return /\b(crud[oa]|fresc[oa])\b/.test(nombreNormalizado)
 }
 
+// Alias por nombre genérico — se prueba ANTES del cruce con el vademécum.
+// 'exacto': igualdad del patrón normalizado contra el texto normalizado.
+// 'prefijo': el texto empieza con el patrón en límite de palabra (el patrón
+// solo o seguido de espacio o ':' — este último no ocurre en la práctica una
+// vez normalizado, que ya convierte ':' en espacio, pero se deja explícito
+// por si la normalización cambia). Nunca al azar: si hay empate entre claves
+// distintas (incluso tras preferir el patrón más largo), null.
+function resolverImagenPorAlias(normTexto: string, catalogoAlias: AliasConImagen[]): ResultadoResolucion | null {
+  if (catalogoAlias.length === 0) return null
+
+  const exactos = catalogoAlias.filter((a) => a.tipo === 'exacto' && normalizar(a.patron) === normTexto)
+  if (exactos.length > 0) {
+    const claves = new Set(exactos.map((a) => a.clave))
+    if (claves.size > 1) return null
+    return { imageUrl: exactos[0].imageUrl, alimentoId: `generico:${exactos[0].clave}` }
+  }
+
+  const prefijos = catalogoAlias.filter((a) => {
+    if (a.tipo !== 'prefijo') return false
+    const patron = normalizar(a.patron)
+    if (!patron) return false
+    return normTexto === patron || normTexto.startsWith(`${patron} `) || normTexto.startsWith(`${patron}:`)
+  })
+  if (prefijos.length === 0) return null
+
+  const maxLen = Math.max(...prefijos.map((a) => normalizar(a.patron).length))
+  const masLargos = prefijos.filter((a) => normalizar(a.patron).length === maxLen)
+  const claves = new Set(masLargos.map((a) => a.clave))
+  if (claves.size > 1) return null
+
+  return { imageUrl: masLargos[0].imageUrl, alimentoId: `generico:${masLargos[0].clave}` }
+}
+
 // Reglas en orden — ver PASO 2 del prompt para el detalle de cada una.
 // Nunca elige al azar: ambigüedad en cualquier paso = null.
 export function resolverImagenTextoLibre(
   texto: string,
   catalogo: AlimentoConImagen[],
+  catalogoAlias: AliasConImagen[] = [],
 ): ResultadoResolucion | null {
   const nombreExtraido = extraerNombre(texto)
   const normTexto = normalizar(nombreExtraido)
   if (!normTexto) return null
+
+  const porAlias = resolverImagenPorAlias(normTexto, catalogoAlias)
+  if (porAlias) return porAlias
 
   // (a) Igualdad exacta del nombre normalizado completo — ARGENFOOD u OFF.
   const exactos = catalogo.filter((a) => normalizar(a.nombre) === normTexto)

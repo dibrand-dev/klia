@@ -3,7 +3,7 @@ import { createClient } from '@/lib/supabase/server'
 import { getEffectiveTerapeutaIdServer } from '@/lib/auth/getEffectiveTerapeutaId'
 import { serviceClient } from '@/lib/supabase/service'
 import { planPerteneceATerapeuta } from '@/lib/nutricion/planes-alimentarios-ownership'
-import { obtenerCatalogoConImagen, resolverImagenTextoLibre } from '@/lib/texto-libre-imagen'
+import { obtenerCatalogoConImagen, obtenerAliasConImagen, resolverImagenTextoLibre } from '@/lib/texto-libre-imagen'
 
 export const dynamic = 'force-dynamic'
 
@@ -34,11 +34,14 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
   // con certeza con un alimento del Vademécum que ya tiene imagen generada,
   // se la reusa para la ficha/editor. Nunca genera una imagen nueva (ver
   // resolverImagenTextoLibre).
-  const catalogoConImagen = await obtenerCatalogoConImagen(db)
+  const [catalogoConImagen, catalogoAlias] = await Promise.all([
+    obtenerCatalogoConImagen(db),
+    obtenerAliasConImagen(db),
+  ])
   for (const comida of (plan.plan_comidas ?? []) as ComidaConItems[]) {
     for (const item of comida.plan_comida_items ?? []) {
       if (item.tipo === 'texto_libre' && item.contenido_texto) {
-        item.imagen_resuelta_url = resolverImagenTextoLibre(item.contenido_texto, catalogoConImagen)?.imageUrl ?? null
+        item.imagen_resuelta_url = resolverImagenTextoLibre(item.contenido_texto, catalogoConImagen, catalogoAlias)?.imageUrl ?? null
       }
     }
   }
