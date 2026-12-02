@@ -432,7 +432,12 @@ export default function RegistroTab({ paciente }: { paciente: Paciente }) {
       )
     }
 
-    if (data.filas.length === 0) {
+    // Sin comidas en el plan Y sin ningún registro navegable: recién ahí es
+    // un empty state real. Si hay registros libres (plan_comida_id null) en
+    // otra semana dentro de la ventana navegable, ultimoRegistroFecha viene
+    // seteado — hay que mostrar la card con navegación + aviso, no cortar
+    // antes (caso Roman Ranucci: 10 registros libres sin plan alimentario).
+    if (data.filas.length === 0 && !data.ultimoRegistroFecha) {
       return (
         <section className="card">
           <div className="rg-empty">
@@ -453,7 +458,9 @@ export default function RegistroTab({ paciente }: { paciente: Paciente }) {
             <span className="rg-wk-lbl" aria-live="polite">Semana del {formatCorto(data.semanaInicio)} al {formatCorto(data.semanaFin)}</span>
             <button className="icon-btn" aria-label="Semana siguiente" disabled={data.esSemanaActual} onClick={() => irSemana(1)}>{IconRight}</button>
           </div>
-          <div className="rg-wk-cnt"><b>{data.contador.hechas} de {data.contador.total}</b> comidas registradas{data.esSemanaActual ? ' · hasta hoy' : ''}</div>
+          {data.contador.total > 0 && (
+            <div className="rg-wk-cnt"><b>{data.contador.hechas} de {data.contador.total}</b> comidas registradas{data.esSemanaActual ? ' · hasta hoy' : ''}</div>
+          )}
         </div>
 
         {data.contador.hechas === 0 && data.ultimoRegistroFecha && (
