@@ -49,7 +49,11 @@ async function buscarAuthorizedPaymentPorPreapproval(
     { headers: { Authorization: `Bearer ${mpAccessToken}` } },
   )
   if (!res.ok) {
-    throw new Error(`MP authorized_payments/search (preapproval ${preapprovalId}) respondió ${res.status}`)
+    // Confirmado en producción (30/11) que este endpoint devuelve 400 — se
+    // loguea el body para poder diagnosticar la causa real la próxima vez
+    // que dispare, en vez de solo el status.
+    const body = await res.text().catch(() => '')
+    throw new Error(`MP authorized_payments/search (preapproval ${preapprovalId}) respondió ${res.status}: ${body}`)
   }
   const data = (await res.json()) as { results?: AuthorizedPaymentSearchItem[] }
   const results = Array.isArray(data.results) ? data.results : []
@@ -146,6 +150,16 @@ export async function POST(req: NextRequest) {
     if (body.type === 'subscription_authorized_payment') {
       const db = serviceClient()
       const authorizedPayment = await obtenerAuthorizedPayment(dataId)
+
+      if (!authorizedPayment.payment?.id) {
+        // Visto en producción (30/11): MP notifica subscription_authorized_payment
+        // antes de que el authorized_payment tenga el payment vinculado todavía.
+        // No hay nada confiable para guardar — MP reintenta este mismo evento
+        // (lo confirmamos) o llega el webhook "payment" por separado.
+        console.error('[webhook suscripcion] authorized_payment sin payment.id todavia', dataId, authorizedPayment.preapproval_id)
+        return NextResponse.json({ ok: true })
+      }
+
       const paymentId = String(authorizedPayment.payment.id)
 
       const { data: sub } = await db
@@ -159,14 +173,22 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ ok: true })
       }
 
-      // Monto neto: el recurso authorized_payments no lo trae, hay que pedir
-      // el Payment completo (transaction_details.net_received_amount).
-      let montoNeto: number | null = null
+      // El Payment completo es la fuente más confiable para monto neto,
+      // estado y fecha. El authorized_payment a veces llega con
+      // transaction_amount null (causó un 23502 al insertar monto_bruto
+      // null en producción el 30/11) — se usa como fallback, no como
+      // fuente primaria.
+      let paymentDetail: Awaited<ReturnType<InstanceType<typeof Payment>['get']>> | null = null
       try {
-        const paymentDetail = await new Payment(mpClient).get({ id: authorizedPayment.payment.id })
-        montoNeto = paymentDetail.transaction_details?.net_received_amount ?? null
+        paymentDetail = await new Payment(mpClient).get({ id: authorizedPayment.payment.id })
       } catch (err) {
-        console.error('[webhook suscripcion] no se pudo obtener el neto del payment', paymentId, err)
+        console.error('[webhook suscripcion] no se pudo obtener el payment', paymentId, err)
+      }
+
+      const montoBruto = authorizedPayment.payment.transaction_amount ?? paymentDetail?.transaction_amount ?? null
+      if (montoBruto == null) {
+        console.error('[webhook suscripcion] no se pudo determinar monto_bruto, no se guarda', paymentId)
+        return NextResponse.json({ ok: true })
       }
 
       await guardarPagoSuscripcion(db, {
@@ -175,10 +197,10 @@ export async function POST(req: NextRequest) {
         mp_payment_id: paymentId,
         mp_preapproval_id: authorizedPayment.preapproval_id,
         plan: sub.plan,
-        monto_bruto: authorizedPayment.payment.transaction_amount,
-        monto_neto: montoNeto,
-        estado: authorizedPayment.payment.status,
-        fecha_pago: new Date().toISOString(),
+        monto_bruto: montoBruto,
+        monto_neto: paymentDetail?.transaction_details?.net_received_amount ?? null,
+        estado: authorizedPayment.payment.status ?? paymentDetail?.status ?? 'desconocido',
+        fecha_pago: paymentDetail?.date_approved ?? new Date().toISOString(),
         raw: authorizedPayment as unknown as Record<string, unknown>,
       })
 
@@ -200,9 +222,12 @@ export async function POST(req: NextRequest) {
       const resuelto = await resolverSuscripcionDePago(db, paymentId)
 
       if (!resuelto) {
-        // No es un cobro de suscripción KLIA (ej. un cobro del profesional a
-        // su paciente vía su propia cuenta de MP) — se ignora sin error.
-        console.log('[webhook suscripcion] payment sin suscripcion KLIA asociada, ignorado', paymentId)
+        // Puede ser un cobro ajeno a KLIA (ej. el profesional cobrándole a
+        // su paciente vía su propia cuenta de MP) — pero también puede ser
+        // un cobro de suscripción que no se pudo vincular por un error real
+        // (ver logs de resolverSuscripcionDePago arriba). No asumir que es
+        // ajeno sin mirar esos errores.
+        console.log('[webhook suscripcion] payment sin suscripcion KLIA resuelta (puede ser ajeno o un error de vinculacion, ver logs)', paymentId)
         return NextResponse.json({ ok: true })
       }
 
