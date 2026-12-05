@@ -114,7 +114,7 @@ export async function POST(req: NextRequest) {
     monto: reserva.monto ?? 0,
     moneda: reserva.moneda ?? 'ARS',
     referencia: hash,
-  })
+  }, reserva.email)
 
   const fechaLocal = toZonedTime(parseISO(reserva.fecha_hora), ARGENTINA_TZ)
 

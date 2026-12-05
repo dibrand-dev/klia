@@ -1,7 +1,7 @@
 import { format } from 'date-fns'
 import { finalizarReservaConfirmada, type MedioPago, type DatosPago } from '@/lib/booking/finalizar-reserva'
 import { isSlotAvailable } from '@/lib/booking/slot-disponible'
-import { normalizarEmail, normalizarNombre, normalizarDni, escaparIlike, elegirPacienteExistente } from '@/lib/pacientes/duplicados'
+import { normalizarEmail, elegirPacienteExistente, buscarCandidatosDedupe, type CandidatoDedupe } from '@/lib/pacientes/duplicados'
 import { enviarEmail } from '@/lib/brevo'
 import { emailSobreturnoReservaPublica, emailLimitePacientesReservaPublica } from '@/lib/email-templates'
 import { zonedDateArgentina, formatFechaHoraArgentina } from '@/lib/timezone'
@@ -47,41 +47,28 @@ export async function crearOReusarPacienteDesdeReserva(
   reserva: Pick<ReservaPendientePago, 'terapeuta_id' | 'nombre' | 'apellido' | 'email' | 'telefono' | 'dni' | 'fecha_nacimiento' | 'whatsapp_opt_in' | 'tipo_turno' | 'tipo_turno_id'>,
 ): Promise<ResultadoPaciente> {
   const emailNormalizado = normalizarEmail(reserva.email) ?? ''
-  const { data: existentes } = await db
-    .from('pacientes')
-    .select('id, nombre, apellido, activo, created_at, dni, fecha_nacimiento')
-    .eq('terapeuta_id', reserva.terapeuta_id)
-    .ilike('email', escaparIlike(emailNormalizado))
+  type CandidatoReserva = CandidatoDedupe & { fecha_nacimiento: string | null }
+  const candidatos = await buscarCandidatosDedupe<CandidatoReserva>(
+    db,
+    reserva.terapeuta_id,
+    'id, nombre, apellido, activo, created_at, dni, fecha_nacimiento, email, telefono',
+  )
 
-  let existing = elegirPacienteExistente(existentes ?? [], reserva.nombre, reserva.apellido, reserva.dni)
-
-  // Sin match por email: si la reserva trae DNI, buscar en toda la cartera
-  // del profesional por ese DNI. Solo se reusa si además coincide nombre y
-  // apellido — si el nombre difiere, se crea un paciente nuevo.
-  if (!existing && reserva.dni) {
-    const { data: porDni } = await db
-      .from('pacientes')
-      .select('id, nombre, apellido, activo, created_at, dni, fecha_nacimiento')
-      .eq('terapeuta_id', reserva.terapeuta_id)
-      .not('dni', 'is', null)
-
-    const nombreBuscado = normalizarNombre(reserva.nombre)
-    const apellidoBuscado = normalizarNombre(reserva.apellido)
-    existing = (porDni ?? [])
-      .slice()
-      .sort((a, b) => a.created_at.localeCompare(b.created_at))
-      .find((p) =>
-        normalizarDni(p.dni) === reserva.dni
-        && normalizarNombre(p.nombre) === nombreBuscado
-        && normalizarNombre(p.apellido) === apellidoBuscado
-      ) ?? null
-  }
+  const existing = elegirPacienteExistente(candidatos, {
+    nombre: reserva.nombre,
+    apellido: reserva.apellido,
+    dni: reserva.dni,
+    email: emailNormalizado,
+    telefono: reserva.telefono,
+  })
 
   if (existing) {
     const patch: Record<string, unknown> = {}
     if (!existing.activo) patch.activo = true
     if (reserva.dni && !existing.dni) patch.dni = reserva.dni
     if (reserva.fecha_nacimiento && !existing.fecha_nacimiento) patch.fecha_nacimiento = reserva.fecha_nacimiento
+    if (emailNormalizado && !existing.email) patch.email = emailNormalizado
+    if (reserva.telefono && !existing.telefono) patch.telefono = reserva.telefono
     if (reserva.whatsapp_opt_in) {
       patch.whatsapp_opt_in = true
       patch.whatsapp_opt_in_at = new Date().toISOString()
@@ -324,7 +311,7 @@ export async function crearReservaDesdePago(
   if (sesionPagoErr) console.error('[crearReservaDesdePago] Error al crear sesion_pago pagada:', sesionPagoErr)
 
   // 5) Calendar/Meet + email de confirmación al paciente
-  const { googleEventId, meetLink } = await finalizarReservaConfirmada(turno.id, reserva.terapeuta_id, medioPago, pago)
+  const { googleEventId, meetLink } = await finalizarReservaConfirmada(turno.id, reserva.terapeuta_id, medioPago, pago, reserva.email)
 
   // 6) Dejar constancia del turno creado en la reserva ya reclamada, y
   // limpiar dni/fecha_nacimiento ahora que ya se copiaron al paciente.

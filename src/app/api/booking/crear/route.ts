@@ -4,7 +4,7 @@ import { fromZonedTime } from 'date-fns-tz'
 import { finalizarReservaConfirmada } from '@/lib/booking/finalizar-reserva'
 import { resolverTipoReserva } from '@/lib/booking/resolver-tipo'
 import { isSlotAvailable } from '@/lib/booking/slot-disponible'
-import { normalizarEmail, normalizarNombre, normalizarDni, escaparIlike, elegirPacienteExistente } from '@/lib/pacientes/duplicados'
+import { normalizarEmail, elegirPacienteExistente, buscarCandidatosDedupe, type CandidatoDedupe } from '@/lib/pacientes/duplicados'
 import { validarDniReserva, validarFechaNacimientoReserva } from '@/lib/booking/validar-datos-reserva'
 import { excedeLimitePacientes, parseLimitePacientesError } from '@/lib/limite-pacientes'
 import { ARGENTINA_TZ } from '@/lib/timezone'
@@ -136,42 +136,26 @@ export async function POST(req: NextRequest) {
   // 2c. Find existing paciente — se resuelve ACÁ (antes de saber si hay pago
   // exigido) para poder chequear el tope de pacientes antes de cualquier
   // pago, tanto en el camino directo como en el de pago exigido (que todavía
-  // no crea nada, ver más abajo). Nunca se crea un paciente nuevo si ya
-  // existe alguno con este email para este profesional. .maybeSingle()
-  // rompía con 2+ filas (profesional con varios pacientes que comparten
-  // email, ej. una familia) y terminaba creando OTRO paciente en vez de
-  // reusar uno de los existentes.
+  // no crea nada, ver más abajo). Se trae TODA la cartera del profesional
+  // (paginada, buscarCandidatosDedupe) y se matchea en memoria — nunca se
+  // pre-filtra por email: eso es justo lo que permitía que una madre y su
+  // hijo con el mismo email terminaran compartiendo ficha (ver
+  // elegirPacienteExistente en duplicados.ts para las reglas de match).
   const emailNormalizado = normalizarEmail(email)!
-  const { data: existentes } = await db
-    .from('pacientes')
-    .select('id, obra_social, nombre, apellido, activo, created_at, dni, fecha_nacimiento')
-    .eq('terapeuta_id', profile.id)
-    .ilike('email', escaparIlike(emailNormalizado))
+  type CandidatoBooking = CandidatoDedupe & { obra_social: string | null; fecha_nacimiento: string | null }
+  const candidatos = await buscarCandidatosDedupe<CandidatoBooking>(
+    db,
+    profile.id,
+    'id, obra_social, nombre, apellido, activo, created_at, dni, fecha_nacimiento, email, telefono',
+  )
 
-  let existing = elegirPacienteExistente(existentes ?? [], nombre, apellido, dniValidado)
-
-  // Sin match por email: si la reserva trae DNI, buscar en toda la cartera
-  // del profesional por ese DNI (mismo patrón que /api/pacientes/verificar-duplicado).
-  // Solo se reusa si además coincide nombre y apellido — si el nombre difiere,
-  // se crea un paciente nuevo (podría ser otra persona, DNI mal tipeado o reusado).
-  if (!existing && dniValidado) {
-    const { data: porDni } = await db
-      .from('pacientes')
-      .select('id, obra_social, nombre, apellido, activo, created_at, dni, fecha_nacimiento')
-      .eq('terapeuta_id', profile.id)
-      .not('dni', 'is', null)
-
-    const nombreBuscado = normalizarNombre(nombre)
-    const apellidoBuscado = normalizarNombre(apellido)
-    existing = (porDni ?? [])
-      .slice()
-      .sort((a, b) => a.created_at.localeCompare(b.created_at))
-      .find((p) =>
-        normalizarDni(p.dni) === dniValidado
-        && normalizarNombre(p.nombre) === nombreBuscado
-        && normalizarNombre(p.apellido) === apellidoBuscado
-      ) ?? null
-  }
+  const existing = elegirPacienteExistente(candidatos, {
+    nombre,
+    apellido,
+    dni: dniValidado,
+    email: emailNormalizado,
+    telefono: telefono ?? null,
+  })
 
   // 2d. Tope de pacientes — chequeo previo, sin escribir nada. Solo importa
   // si esta reserva va a crear un paciente nuevo o reactivar uno inactivo;
@@ -269,8 +253,14 @@ export async function POST(req: NextRequest) {
     if (fechaNacValidada && !existing.fecha_nacimiento) {
       patch.fecha_nacimiento = fechaNacValidada
     }
-    // Solo había pacientes inactivos con este email — se reusa el más antiguo
-    // en vez de crear uno nuevo, reactivándolo.
+    if (emailNormalizado && !existing.email) {
+      patch.email = emailNormalizado
+    }
+    if (telefono && !existing.telefono) {
+      patch.telefono = telefono
+    }
+    // El match encontrado estaba inactivo — se reusa (reactivándolo) en vez
+    // de crear uno nuevo.
     if (!existing.activo) {
       patch.activo = true
     }
@@ -357,7 +347,7 @@ export async function POST(req: NextRequest) {
   // Sin pago exigido, sin medio de pago disponible (ni MP ni transferencia),
   // o paciente eligió obra social → queda pendiente de confirmación manual del
   // profesional. El turno ya se creó como 'pendiente' en el insert de arriba.
-  const { googleEventId, meetLink } = await finalizarReservaConfirmada(turno.id, profile.id, 'sin_pago', null)
+  const { googleEventId, meetLink } = await finalizarReservaConfirmada(turno.id, profile.id, 'sin_pago', null, emailNormalizado)
 
   return NextResponse.json({
     hash,
