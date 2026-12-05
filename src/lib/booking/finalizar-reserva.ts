@@ -3,6 +3,7 @@ import { emailBookingConfirmacion } from '@/lib/email-templates'
 import { sincronizarTurnoCreado } from '@/lib/sync-google-calendar'
 import { formatFechaHoraArgentina } from '@/lib/timezone'
 import { serviceClient as db } from '@/lib/supabase/service'
+import { normalizarEmail } from '@/lib/pacientes/duplicados'
 
 export type MedioPago = 'mercadopago' | 'transferencia' | 'sin_pago'
 export type DatosPago = { monto: number; moneda: string; referencia: string } | null
@@ -12,12 +13,21 @@ export type DatosPago = { monto: number; moneda: string; referencia: string } | 
 // autocontenida para que finalizarReservaConfirmada pueda aislar sus fallos).
 // meetLink llega ya resuelto por finalizarReservaConfirmada (viene de la sync
 // de Calendar que corrió justo antes, en el mismo request) — no se relee acá.
+//
+// emailReserva es el email tal como lo tipeó quien reservó (viene de
+// reservas_pendientes_pago o del body del request, según el camino) — se usa
+// como destinatario con prioridad sobre el de la ficha del paciente, porque
+// la ficha reusada puede ser la de otra persona (ej. madre e hijo con el
+// mismo email: el dedupe reusa la ficha de la madre, pero quien reservó y
+// espera la confirmación es el hijo). Nunca se escribe en pacientes.email —
+// solo cambia a quién se le manda ESTE mail puntual.
 async function enviarEmailConfirmacionTurno(
   turnoId: string,
   terapeutaId: string,
   medioPago: MedioPago,
   pago: DatosPago,
   meetLink: string | null,
+  emailReserva: string | null,
 ) {
   const supabase = db()
 
@@ -28,7 +38,8 @@ async function enviarEmailConfirmacionTurno(
 
   if (!turno || !profile) return
   const paciente = turno.paciente as Record<string, unknown> | null
-  if (!paciente?.email) return
+  const destinatario = normalizarEmail(emailReserva) ?? normalizarEmail(paciente?.email as string | undefined)
+  if (!paciente || !destinatario) return
 
   const fechaFmt = formatFechaHoraArgentina(turno.fecha_hora, 'fecha')
   const horaFmt = formatFechaHoraArgentina(turno.fecha_hora, 'hora')
@@ -38,7 +49,7 @@ async function enviarEmailConfirmacionTurno(
   const asunto = `Reserva confirmada con ${profile.nombre} ${profile.apellido} — KLIA`
 
   const { messageId } = await enviarEmail({
-    destinatario: paciente.email as string,
+    destinatario,
     nombreDestinatario: `${paciente.nombre as string} ${paciente.apellido as string}`,
     asunto,
     htmlContent: emailBookingConfirmacion({
@@ -70,7 +81,7 @@ async function enviarEmailConfirmacionTurno(
       brevo_message_id: messageId,
       paciente_id: turno.paciente_id,
       turno_id: turnoId,
-      destinatario_email: paciente.email as string,
+      destinatario_email: destinatario,
     })
   } catch (err) {
     console.error('[enviarEmailConfirmacionTurno] error registrando email_log:', err)
@@ -90,6 +101,7 @@ export async function finalizarReservaConfirmada(
   terapeutaId: string,
   medioPago: MedioPago,
   pago: DatosPago = null,
+  emailReserva: string | null = null,
 ): Promise<{
   calendarSync: boolean
   emailEnviado: boolean
@@ -113,7 +125,7 @@ export async function finalizarReservaConfirmada(
 
   let emailEnviado = false
   try {
-    await enviarEmailConfirmacionTurno(turnoId, terapeutaId, medioPago, pago, meetLink)
+    await enviarEmailConfirmacionTurno(turnoId, terapeutaId, medioPago, pago, meetLink, emailReserva)
     emailEnviado = true
   } catch (err) {
     console.error('[finalizarReservaConfirmada] error enviando email de confirmación:', err)

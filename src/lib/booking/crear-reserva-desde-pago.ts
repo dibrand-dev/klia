@@ -311,7 +311,7 @@ export async function crearReservaDesdePago(
   if (sesionPagoErr) console.error('[crearReservaDesdePago] Error al crear sesion_pago pagada:', sesionPagoErr)
 
   // 5) Calendar/Meet + email de confirmación al paciente
-  const { googleEventId, meetLink } = await finalizarReservaConfirmada(turno.id, reserva.terapeuta_id, medioPago, pago)
+  const { googleEventId, meetLink } = await finalizarReservaConfirmada(turno.id, reserva.terapeuta_id, medioPago, pago, reserva.email)
 
   // 6) Dejar constancia del turno creado en la reserva ya reclamada, y
   // limpiar dni/fecha_nacimiento ahora que ya se copiaron al paciente.

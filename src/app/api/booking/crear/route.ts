@@ -347,7 +347,7 @@ export async function POST(req: NextRequest) {
   // Sin pago exigido, sin medio de pago disponible (ni MP ni transferencia),
   // o paciente eligió obra social → queda pendiente de confirmación manual del
   // profesional. El turno ya se creó como 'pendiente' en el insert de arriba.
-  const { googleEventId, meetLink } = await finalizarReservaConfirmada(turno.id, profile.id, 'sin_pago', null)
+  const { googleEventId, meetLink } = await finalizarReservaConfirmada(turno.id, profile.id, 'sin_pago', null, emailNormalizado)
 
   return NextResponse.json({
     hash,
