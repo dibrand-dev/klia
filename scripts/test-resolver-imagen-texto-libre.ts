@@ -32,6 +32,21 @@ const ALIAS: AliasConImagen[] = [
   { clave: 'nuez_b', patron: 'nuez', tipo: 'prefijo', imageUrl: 'https://img/generic/nuez-b.webp' },
 ]
 
+// Alias de medidas caseras (taza, vaso) y cantidades no numéricas (media,
+// un, dos...) — ejercita el ajuste de extraerNombre/CANTIDAD de este commit.
+const ALIAS_MEDIDAS: AliasConImagen[] = [
+  { clave: 'cafe', patron: 'cafe', tipo: 'prefijo', imageUrl: 'https://img/generic/cafe.webp' },
+  { clave: 'cafe con leche', patron: 'cafe con leche', tipo: 'prefijo', imageUrl: 'https://img/generic/cafe-con-leche.webp' },
+  { clave: 'te', patron: 'te', tipo: 'prefijo', imageUrl: 'https://img/generic/te.webp' },
+  { clave: 'mate cocido', patron: 'mate cocido', tipo: 'prefijo', imageUrl: 'https://img/generic/mate-cocido.webp' },
+  // "tostada de pan integral" exacto, no "tostada"/"tostadas" como unidad —
+  // "2 tostadas de..." reduce a este mismo texto una vez que extraerNombre
+  // quita solo la cantidad (no reconoce "tostada" como unidad) y normalizar
+  // singulariza "tostadas" → "tostada".
+  { clave: 'pan tostada', patron: 'tostada de pan integral', tipo: 'exacto', imageUrl: 'https://img/generic/pan-tostada.webp' },
+  { clave: 'leche descremada', patron: 'leche descremada', tipo: 'prefijo', imageUrl: 'https://img/generic/leche-descremada.webp' },
+]
+
 type Caso = { texto: string; esperado: 'match' | 'null'; alimentoIdEsperado?: string; aliasCatalogo?: AliasConImagen[] }
 
 const CASOS: Caso[] = [
@@ -88,6 +103,70 @@ const CASOS: Caso[] = [
     esperado: 'match',
     alimentoIdEsperado: '110',
   }, // mismo texto, sin catálogo de alias — sigue yendo al vademécum como antes
+
+  // Medidas caseras y cantidades no numéricas (este commit):
+  {
+    texto: '1 taza de cafe con leche',
+    esperado: 'match',
+    alimentoIdEsperado: 'generico:cafe con leche',
+    aliasCatalogo: ALIAS_MEDIDAS,
+  }, // "cafe con leche" gana sobre "cafe" por ser el patrón prefijo más largo
+  {
+    texto: '1 taza de cafe',
+    esperado: 'match',
+    alimentoIdEsperado: 'generico:cafe',
+    aliasCatalogo: ALIAS_MEDIDAS,
+  },
+  {
+    texto: '1 taza de te',
+    esperado: 'match',
+    alimentoIdEsperado: 'generico:te',
+    aliasCatalogo: ALIAS_MEDIDAS,
+  },
+  {
+    texto: 'media taza de te verde',
+    esperado: 'match',
+    alimentoIdEsperado: 'generico:te',
+    aliasCatalogo: ALIAS_MEDIDAS,
+  }, // cantidad en palabra ("media") + unidad ("taza") + "de", todo se quita
+  {
+    texto: 'tegumento',
+    esperado: 'null',
+    aliasCatalogo: ALIAS_MEDIDAS,
+  }, // no es "te" + límite de palabra — nunca matchea por sub-string suelto
+  {
+    texto: 'tela',
+    esperado: 'null',
+    aliasCatalogo: ALIAS_MEDIDAS,
+  },
+  {
+    texto: '2 tostadas de pan integral',
+    esperado: 'match',
+    alimentoIdEsperado: 'generico:pan tostada',
+    aliasCatalogo: ALIAS_MEDIDAS,
+  }, // "tostada" no es una unidad reconocida — solo se quita la cantidad "2 "
+  {
+    texto: 'tostada de pan integral',
+    esperado: 'match',
+    alimentoIdEsperado: 'generico:pan tostada',
+    aliasCatalogo: ALIAS_MEDIDAS,
+  }, // sin cantidad — mismo texto normalizado que el caso anterior, misma clave
+  {
+    texto: '1 vaso de leche descremada',
+    esperado: 'match',
+    alimentoIdEsperado: 'generico:leche descremada',
+    aliasCatalogo: ALIAS_MEDIDAS,
+  }, // "vaso" ahora reconocido como unidad
+  {
+    texto: 'Desayuno',
+    esperado: 'null',
+    aliasCatalogo: ALIAS_MEDIDAS,
+  },
+  {
+    texto: 'Infusión',
+    esperado: 'null',
+    aliasCatalogo: ALIAS_MEDIDAS,
+  },
 ]
 
 let fallas = 0

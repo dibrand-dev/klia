@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react'
 import { cn } from '@/lib/utils'
+import { ocultarBurbujaChat, mostrarBurbujaChat } from '@/lib/zoho-salesiq'
 
 interface SlideOverProps {
   open: boolean
@@ -38,6 +39,15 @@ export default function SlideOver({
     document.addEventListener('keydown', handler)
     return () => document.removeEventListener('keydown', handler)
   }, [open, onClose])
+
+  // Mientras el slide está abierto, la burbuja de chat de Zoho SalesIQ no
+  // debe tapar el footer — se oculta al abrir y vuelve a mostrarse al
+  // cerrar o desmontar (contador en zoho-salesiq.ts para slides apilados).
+  useEffect(() => {
+    if (!open) return
+    ocultarBurbujaChat()
+    return () => mostrarBurbujaChat()
+  }, [open])
 
   return (
     <>

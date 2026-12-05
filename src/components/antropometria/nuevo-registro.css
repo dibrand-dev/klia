@@ -31,7 +31,7 @@
 .nr-close:hover { background: var(--surface-2); border-color: var(--border); }
 .nr-close svg { width: 15px; height: 15px; stroke: var(--ink-2); stroke-width: 1.8; fill: none; }
 
-.nr-body { display: flex; flex-direction: column; gap: 16px; padding-bottom: 10px; }
+.nr-body { display: flex; flex-direction: column; gap: 16px; padding: 0 20px 10px; }
 
 .nr-top-row { display: grid; grid-template-columns: minmax(0, 1fr) 170px; gap: 14px; align-items: end; }
 @media (max-width: 460px) { .nr-top-row { grid-template-columns: 1fr; } }

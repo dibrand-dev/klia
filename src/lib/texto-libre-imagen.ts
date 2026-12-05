@@ -114,16 +114,29 @@ export function limpiarCacheCatalogo(): void {
   aliasErrorLogueado = false
 }
 
-const UNIDADES = 'unidad(?:es)?|gramos?|g|kg|ml|l|cucharadas?|tazas?|porciones?|porci[oó]n(?:es)?'
+const UNIDADES = 'unidad(?:es)?|gramos?|g|kg|ml|l|cucharadas?|cucharaditas?|tazas?|vasos?|porciones?|porci[oó]n(?:es)?|rodajas?|fetas?'
+
+// Cantidad inicial: número con decimales (punto o coma), fracción simple
+// ("1/2", "1/4") o en palabras (un/una/uno, dos, tres, medio/media, cuarto).
+// Única fuente de verdad para la cantidad — no duplicar en otro lado.
+const CANTIDAD = '\\d+\\/\\d+|\\d+(?:[.,]\\d+)?|un[ao]?|dos|tres|medi[oa]|cuarto'
 
 // "1 unidad de Tomate fresco (Uni.: 1 unidad mediana)" -> "Tomate fresco"
 // "100 gramos de Espinaca" -> "Espinaca"
+// "2 tostadas de pan integral" -> "tostadas de pan integral" — "tostada" no
+// es una unidad reconocida (es el alimento), así que solo se quita la
+// cantidad y queda "de" sin tocar; así cruza igual que "tostada de pan
+// integral" sin cantidad (mismo texto normalizado una vez singularizado).
+// "media taza de te" -> "te" (cantidad + unidad + "de", todo se quita).
 // Sin el patrón de cantidad (texto libre de instrucciones, etc.) se devuelve
 // tal cual, recortado — la regla (a) de igualdad exacta decide si cruza.
 export function extraerNombre(texto: string): string {
   let s = texto.trim()
   s = s.replace(/\(\s*Uni\.?\s*:[^)]*\)\s*$/i, '').trim()
-  s = s.replace(new RegExp(`^\\d+(?:[.,]\\d+)?\\s*(?:${UNIDADES})\\s+de\\s+`, 'i'), '')
+  s = s.replace(
+    new RegExp(`^(?:${CANTIDAD})\\s*(?:(?:${UNIDADES})\\s+de\\s+|de\\s+)?`, 'i'),
+    '',
+  )
   return s.trim()
 }
 

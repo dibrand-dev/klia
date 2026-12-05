@@ -280,6 +280,17 @@ Feature visible solo para profesionales con `profiles.especialidad === 'Nutrici�
 - **Estado en producción (2026-11-13)**: 21 alimentos con imagen `ready` (los de los planes de Mili), 7.324 en `pending`. Los 459 alimentos `fuente='argenfood'` pendientes se están generando con un loop manual vía Claude en Chrome, llamando `POST /api/foods/[id]/image` por cada id (`SELECT id FROM vademecum_alimentos WHERE fuente='argenfood' AND image_status='pending' AND image_url IS NULL`). Costo aproximado: USD 0,034 por imagen.
 - **Limitación conocida**: el buscador/input de alimento queda en ~120px de ancho útil a 360px de viewport (ligeramente por debajo del piso de 140px buscado) — ticket Zoho `KL1-T69`.
 
+### Planes Simples (texto libre)
+
+- Los ítems de planes modo simple son texto libre (`plan_comida_items.tipo='texto_libre'`, `contenido_texto`, sin `alimento_id`). No se modifican datos: la imagen se resuelve **al leer** con `resolverImagenTextoLibre` (`src/lib/texto-libre-imagen.ts`) desde `plan-datos-completos.ts` (PDF, link público, portal) y `GET /api/planes-alimentarios/[id]` (campo `imagen_resuelta_url`; ficha y editor).
+- **Orden de resolución**: 1) alias (tablas `alimento_imagenes_alias` → `alimento_imagenes_genericas` con `image_status='ready'`): exacto; si no, prefijo con límite de palabra, gana el patrón más largo; ambigüedad = null. 2) cruce con vademécum que ya tenga imagen: exacto, o aproximado solo ARGENFOOD (primer segmento antes de la coma + tokens restantes; preferencia crudo/fresco; ambigüedad = sin imagen); OFF solo exacto. Si las tablas no existen, el resolver loguea una vez y sigue.
+- **Normalización**: minúsculas, sin tildes, se quita el prefijo de cantidad ("1 unidad de", "100 gramos de") y el sufijo "(Uni.: ...)".
+- **Tablas**: `alimento_imagenes_genericas` (`clave` unique, `nombre_visual`, `image_url`, `image_status` `pending`/`generating`/`ready`/`failed`, `image_updated_at`) y `alimento_imagenes_alias` (`patron` minúsculas sin tildes, `tipo` `exacto`/`prefijo`, `clave` FK, `unique(tipo, patron)`). RLS solo `SELECT` para `authenticated`; escritura con `service_role`. Hay 26 claves y 28 alias iniciales (carne vacuna, pollo, naranja, lechuga, rucula, souffle, omelette, etc.). Regla de producto: todo "Carne vacuna: ..." usa la misma imagen de carne.
+- **Generación**: `POST /api/alimentos-genericos/[id]/image` (mismo auth, `maxDuration 60` y reclamo atómico que `/api/foods/[id]/image`; path Blob `generic/<clave>.webp`). Sin disparo automático; se lanza manualmente (loop Claude Chrome). El prompt usa `nombre_visual`: si una imagen sale mal, corregir `nombre_visual` en la base, poner `image_status='pending'` e `image_url=null` y relanzar el POST (aprendizaje: la primera tanda salió con hamburguesa de carne, pollo crudo, etc.).
+- **Cómo agregar un grupo sin deploy**: INSERT en genéricas + alias en staging y Klin (SQL por conector, con GRANT/RLS ya definidos), luego el POST. Costo ~USD 0,034 por imagen.
+- **Reporte de cobertura**: `scripts/reporte-imagenes-texto-libre.ts` (solo lectura). Cobertura estimada con los 26 grupos: ~65% de los ítems de planes Simples. Textos sin imagen a propósito: "Desayuno", "Infusión" y textos largos con varias opciones.
+- Ticket Zoho `KL1-T69` (actualizado 2026-12-02).
+
 ## CRITICAL — Next.js Client Router Cache: `force-dynamic` NO alcanza para mutación + navegación (agregado 2026-07)
 
 Bug de fondo cazado dos veces (tabs de paciente vía `?tab=`, y alta de paciente redirigiendo a `/pacientes`): `export const dynamic = 'force-dynamic'` en una page.tsx solo desactiva el **Data Cache del servidor** — Next.js 14 sigue sirviendo desde el **Client-side Router Cache** del navegador (`staleTimes.dynamic`, default 30s) al navegar con `<Link>` o `router.push()`, aunque la página de destino sea `force-dynamic`. Síntoma: la URL cambia pero el contenido y los estados visuales (ej. clase de tab activo) no se actualizan, como si el click no hubiera hecho nada.
@@ -412,6 +423,19 @@ En producción desde 2026-11-10 (merge staging→main `acb65c0`). Vendedora actu
 - **Staging**: datos demo (`demo.*@example.com`, ids `d0000000-0000-4000-8000-00000000000x`, `DEMO-PREAPPROVAL`, pagos `DEMO-0001/2`) a borrar cuando no hagan falta.
 - **Pendientes/abiertos**: pago anual (cómo devenga comisión), clientes que ya tenían suscripción activa al cargar el código, altas por Google OAuth (no auto-aplican código), 2FA opcional del vendedor.
 
+## Plan Gratis — Esencial gratis por código (agregado 2026-11-30)
+
+En producción desde 2026-11-30 (merge staging→main `68b9dde`). Código vigente: `NUTRIFREE` (vence 31/12/2027 23:59:59 ART, sin tope de usos). Tickets: KL1-T44 (Fase 1, cerrado), T45 (Fase 2 archivar), T46 (Fase 3), T82 (pulido).
+
+- **Plan**: fila `planes` con slug `gratis`, `es_publico=false`, precio 0, `planes.limite_pacientes=20` (null = sin tope en el resto de los planes). Módulos: solo agenda, pacientes y sedes (`modulos_config.planes` incluye `gratis`; sedes "1 Sede"). Sin IA (informes, atenciones/resumen IA, nota de voz), sin cobros/facturación, sin recordatorios (`recordatorios_email` excluye `gratis`; WhatsApp falla cerrado). Mails transaccionales sí salen.
+- **Códigos**: tabla `codigos_plan` (codigo, plan_slug, vence_en, usos_maximos null=ilimitado, usos_actuales, activo, nota). RLS solo admins de OPS. Alta en `/ops/codigos-plan` (solo se prueba en producción). `profiles.codigo_plan_id` y `codigo_plan_canjeado_at` guardan el canje.
+- **Canje**: RPC `canjear_codigo_plan(p_codigo)` (SECURITY DEFINER, usa `auth.uid()`), vía `POST /api/codigo-plan/canjear`. Errores: no_autorizado, codigo_invalido, codigo_vencido, usos_agotados, ya_canjeo, cuenta_con_pagos (alguna vez pagó o estado distinto de trial/bloqueada), excede_limite_pacientes. Efecto: plan='gratis', estado_cuenta='activa', trial_fin=null. Se canjea en el paso 2 del onboarding, Ajustes → Cuenta y plan → "Tu plan" (visible en trial/bloqueada/activa, no en bonificado/gratis) y cuenta-bloqueada. El registro y `handle_new_user` NO se tocan.
+- **Tope de pacientes**: trigger `trg_limite_pacientes` en `pacientes` (BEFORE INSERT OR UPDATE OF activo, terapeuta_id) → `enforce_limite_pacientes()`, con advisory lock por profesional. Lanza `limite_pacientes_alcanzado` (P0001, detail JSON activos/limite). Archivar libera lugar; reactivar también pasa por el tope. Bloquea alta, no acceso a datos existentes. Helper `src/lib/limite-pacientes.ts`. La reserva pública chequea antes del pago (409 `limite_pacientes_alcanzado`) y avisa por mail al profesional (`email_log` tipo `limite_pacientes`, 1 vez cada 30 días).
+- **Gates de servidor** (403 `plan_no_incluye_modulo`): IA (`informes/generar`, `atenciones/resumen-ia`, `notas/transcribir`), cobros (`cobros/*`) y facturación (`sesiones-declaradas`, `planillas/*`) vía `tieneAccesoModulo()` de `src/lib/modulos.ts`. UI de ficha: sin saldo/Facturación/Informes/Honorario/Política de inasistencias; sin recordatorios en alta, edición, reserva pública y Ajustes; hub de Ajustes sin "Cobros y obras sociales".
+- **Precios**: `/planes` lee `planes.precio_mensual`/`precio_anual_mensual` (ya no hardcodeado; Premium es $48.000). Pendiente KL1-T81 (total anual de Profesional $308.004).
+- **Checks ampliados**: `profiles_plan_check` incluye 'gratis'; `email_log_tipo_check` incluye 'limite_pacientes' y conserva 'confirmacion_turno'.
+- **Grants**: `codigos_plan` solo authenticated/service_role (S/I/U/D), sin anon; `enforce_limite_pacientes` sin EXECUTE para nadie salvo postgres.
+
 ## Holidays
 - API: nolaborables.com.ar/api/v2/feriados/{año}
 - profiles.feriados_nacionales, profiles.feriados_provinciales (boolean toggles)
@@ -477,19 +501,11 @@ Todo módulo que trate datos personales de pacientes o profesionales debe:
 - **Seguridad**: RLS habilitado en todas las tablas de Supabase que contengan datos personales. Ninguna tabla con datos sensibles accesible sin autenticación.
 
 ## Ultimos cambios
-_Actualizado el 2026-11-28_
+_Actualizado el 2026-12-02_
 
 ```
-4bf3424 feat: widget de chat Zoho SalesIQ para profesionales logueados
-f44c310 feat: matrículas con prefijo e insignia Verificado en la página pública de reservas
-d1cf583 fix: sin venir del dashboard muestra solo pacientes entre 2 semanas y 90 días
-5b577c8 fix: Ajustes remontaba la sección en cada tecla (pérdida de foco y salto de página)
-d62f0fc fix: fecha de nacimiento se puede escribir manualmente
-fa2963c fix: menú de matrícula recortado, verificar por fila, espacio bajo Guardar
-d88ab9c fix: últimas dos rayas en copy de Ajustes
-f0e1958 fix: tareas del Resumen abren y hacen scroll al acordeón de Matrícula
-e01c49e fix: reemplaza rayas por puntuación estándar en copy de Ajustes
-3ccc80f fix: footer de SlideOvers pegado a los márgenes + raya en copy de sedes
-f1f3411 fix: acordeón Matrícula vuelve a su posición en Perfil, SlideOvers via portal
-7a2f465 docs: CLAUDE.md - commits del dia 2026-11-27
+5a04e31 fix: activar portal — same_password no es error, mensajes de error reales
+4a480cb feat: imágenes genéricas por nombre para ítems de planes simples
+8bf6bb2 feat: miniaturas en planes simples por coincidencia de nombre con alimentos con imagen
+016a515 fix: registro de comidas — mostrar aviso y navegación de semanas cuando el paciente no tiene plan pero sí registros libres
 ```
