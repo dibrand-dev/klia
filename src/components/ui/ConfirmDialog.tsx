@@ -42,7 +42,9 @@ export default function ConfirmDialog({
         : 'btn-primary'
 
   return (
-    <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center">
+    // z-[65]: por encima del panel de SlideOver.tsx (z-[60]) — un confirm
+    // abierto desde dentro de un SlideOver siempre tiene que verse.
+    <div className="fixed inset-0 bg-black/50 z-[65] flex items-center justify-center">
       <div className="bg-white rounded-2xl p-6 max-w-sm w-full mx-4 shadow-xl">
         <h2 className="font-semibold text-gray-900">{title}</h2>
         <p className="text-sm text-gray-600 mt-2">{message}</p>

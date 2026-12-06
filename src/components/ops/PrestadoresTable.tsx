@@ -394,7 +394,10 @@ function DeletePanel({ prestador, loading, onCancel, onConfirm }: {
 
 function Toast({ msg, type }: { msg: string; type: 'success' | 'error' }) {
   return (
-    <div className={`fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-xl shadow-lg text-sm font-medium text-white ${type === 'error' ? 'bg-red-600' : 'bg-gray-900'}`}>
+    // z-[65]: por encima del panel de SlideOver.tsx (z-[60]) — este toast se
+    // renderiza después de los SlideOver de esta misma pantalla y antes
+    // tenía el mismo z-50 que el panel, ganando el empate solo por orden de DOM.
+    <div className={`fixed bottom-6 left-1/2 -translate-x-1/2 z-[65] px-5 py-3 rounded-xl shadow-lg text-sm font-medium text-white ${type === 'error' ? 'bg-red-600' : 'bg-gray-900'}`}>
       {msg}
     </div>
   )

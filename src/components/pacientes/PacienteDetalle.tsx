@@ -1903,7 +1903,11 @@ function AsistenciaTab({ paciente, turnos, profObrasSociales = [], profesionalCo
       />
 
       {toastTurnoError && (
-        <div className="fixed bottom-6 right-6 z-50 bg-red-600 text-white text-sm px-4 py-3 rounded-lg shadow-lg max-w-sm">
+        // z-[65]: por encima del panel de SlideOver.tsx (z-[60]) — este toast
+        // se renderiza después de varios SlideOver de esta misma pantalla y
+        // antes tenía el mismo z-50 que el panel, ganando el empate solo por
+        // orden de DOM.
+        <div className="fixed bottom-6 right-6 z-[65] bg-red-600 text-white text-sm px-4 py-3 rounded-lg shadow-lg max-w-sm">
           {toastTurnoError}
         </div>
       )}

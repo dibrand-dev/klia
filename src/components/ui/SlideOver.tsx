@@ -53,7 +53,7 @@ export default function SlideOver({
     <>
       <div
         className={cn(
-          'fixed inset-0 bg-black/40 z-40 transition-opacity duration-300',
+          'fixed inset-0 bg-black/40 z-[55] transition-opacity duration-300',
           open ? 'opacity-100' : 'opacity-0 pointer-events-none',
         )}
         onClick={onClose}
@@ -61,7 +61,13 @@ export default function SlideOver({
 
       <div
         className={cn(
-          'fixed inset-y-0 right-0 z-50 flex flex-col bg-white w-full transition-transform duration-300',
+          // z-[60], no z-50: antes empataba con el FAB "+" y el BottomNav de
+          // AppShell.tsx (ambos z-50), y el orden en el DOM hacía que esos
+          // quedaran pintados arriba del panel en mobile. Por encima de 50 e
+          // igual para los dos (mismo motivo en el backdrop, arriba) pero
+          // por debajo de ConfirmDialog.tsx (z-[65]), que tiene que verse
+          // siempre aunque se abra desde dentro de un SlideOver.
+          'fixed inset-y-0 right-0 z-[60] flex flex-col bg-white w-full transition-transform duration-300',
           width === 'nota' || width === '560' ? 'shadow-[var(--shadow-lg)]' : 'shadow-xl',
           WIDTH_MAP[width],
           open ? 'translate-x-0' : 'translate-x-full',
