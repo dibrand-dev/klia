@@ -14,6 +14,7 @@ import type { Paciente, Turno } from '@/types/database'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import FotoPacienteSlide from '@/components/pacientes/FotoPacienteSlide'
 import InactivarPacienteSlide from '@/components/pacientes/InactivarPacienteSlide'
+import UnificarFichasSlide from '@/components/pacientes/UnificarFichasSlide'
 import { useEffectiveTerapeutaId } from '@/lib/auth/useEffectiveTerapeutaId'
 
 export interface SummaryData {
@@ -49,6 +50,7 @@ export default function PacienteHeader({
   const [menuOpen, setMenuOpen] = useState(false)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [inactivarOpen, setInactivarOpen] = useState(false)
+  const [unificarOpen, setUnificarOpen] = useState(false)
   const [fotoOpen, setFotoOpen] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -224,6 +226,16 @@ export default function PacienteHeader({
                   <svg viewBox="0 0 24 24"><path d="M12 20h9M16 3l5 5-11 11H5v-5z" /></svg>
                   <span>Editar paciente</span>
                 </button>
+                {!esColaborador && (
+                  <button
+                    className="ph-menu-item"
+                    role="menuitem"
+                    onClick={() => { setMenuOpen(false); setUnificarOpen(true) }}
+                  >
+                    <svg viewBox="0 0 24 24"><circle cx="6" cy="5.5" r="2.5" /><circle cx="6" cy="18.5" r="2.5" /><circle cx="18" cy="14" r="2.5" /><path d="M6 8v8M8.2 6.4C13 7 18 8 18 11.5" /></svg>
+                    <span>Unificar fichas</span>
+                  </button>
+                )}
                 {paciente.activo && !esColaborador && (
                   <button
                     className="ph-menu-item"
@@ -330,6 +342,20 @@ export default function PacienteHeader({
         onDone={() => {
           setInactivarOpen(false)
           router.refresh()
+        }}
+      />
+
+      <UnificarFichasSlide
+        open={unificarOpen}
+        onClose={() => setUnificarOpen(false)}
+        paciente={paciente}
+        onDone={(quedaId) => {
+          setUnificarOpen(false)
+          if (quedaId !== paciente.id) {
+            router.push(`/pacientes/${quedaId}`)
+          } else {
+            router.refresh()
+          }
         }}
       />
 

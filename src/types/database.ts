@@ -3070,6 +3070,50 @@ export type Database = {
           },
         ]
       }
+      pacientes_fusiones: {
+        Row: {
+          id: string
+          terapeuta_id: string
+          paciente_queda_id: string
+          paciente_absorbido_id: string
+          ficha_queda_antes: Record<string, unknown>
+          ficha_absorbida: Record<string, unknown>
+          movidos: Record<string, unknown>
+          descartados: Record<string, unknown>
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          terapeuta_id: string
+          paciente_queda_id: string
+          paciente_absorbido_id: string
+          ficha_queda_antes: Record<string, unknown>
+          ficha_absorbida: Record<string, unknown>
+          movidos?: Record<string, unknown>
+          descartados?: Record<string, unknown>
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          terapeuta_id?: string
+          paciente_queda_id?: string
+          paciente_absorbido_id?: string
+          ficha_queda_antes?: Record<string, unknown>
+          ficha_absorbida?: Record<string, unknown>
+          movidos?: Record<string, unknown>
+          descartados?: Record<string, unknown>
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'pacientes_fusiones_paciente_queda_id_fkey'
+            columns: ['paciente_queda_id']
+            isOneToOne: false
+            referencedRelation: 'pacientes'
+            referencedColumns: ['id']
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
@@ -3192,6 +3236,19 @@ export type Database = {
         Args: { p_datos: Omit<DatosContactoPaciente, 'activo'> }
         Returns: string
       }
+      unificar_pacientes: {
+        Args: {
+          p_terapeuta_id: string
+          p_queda_id: string
+          p_absorbido_id: string
+          p_elecciones?: Record<string, 'queda' | 'absorbida'>
+        }
+        Returns: { fusion_id: string; paciente_id: string; movidos: Record<string, number> }
+      }
+      resumen_ficha_paciente: {
+        Args: { p_terapeuta_id: string; p_paciente_id: string }
+        Returns: Record<string, number>
+      }
     }
     Enums: {
       estado_turno: 'cancelado' | 'confirmado' | 'no_asistio' | 'pendiente' | 'realizado'
@@ -3205,6 +3262,7 @@ export type Database = {
 
 export type Profile = Database['public']['Tables']['profiles']['Row']
 export type Paciente = Database['public']['Tables']['pacientes']['Row']
+export type PacienteFusion = Database['public']['Tables']['pacientes_fusiones']['Row']
 export type PacienteAcceso = Database['public']['Tables']['paciente_accesos']['Row']
 export type PortalRegistro = Database['public']['Tables']['portal_registros']['Row']
 export type TurnoRow = Database['public']['Tables']['turnos']['Row']
