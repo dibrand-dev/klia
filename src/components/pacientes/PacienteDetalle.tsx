@@ -35,6 +35,7 @@ import RegistroTab from '@/components/nutricion/RegistroTab'
 import RxGrid from '@/components/oftalmologia/RxGrid'
 import { useEffectiveTerapeutaId } from '@/lib/auth/useEffectiveTerapeutaId'
 import { estadoAutorizacion } from '@/lib/pacientes/estadoAutorizacion'
+import { desactivarPaciente } from '@/lib/pacientes/desactivar'
 
 const inputCls =
   'w-full bg-surface-container-high border border-outline-variant/15 text-on-surface rounded-lg px-4 py-3 text-sm focus:bg-surface-container-lowest focus:border-primary focus:ring-1 focus:ring-primary transition-colors outline-none'
@@ -323,20 +324,19 @@ export default function PacienteDetalle({
     }
 
 
-    // Si el paciente pasó de activo a inactivo, liberar series y turnos futuros
-    if (!activo && paciente.activo) {
-      await supabase
-        .from('turnos_recurrentes')
-        .update({ activo: false })
-        .eq('paciente_id', paciente.id)
-        .eq('activo', true)
-      await supabase
-        .from('turnos')
-        .delete()
-        .eq('paciente_id', paciente.id)
-        .not('serie_recurrente_id', 'is', null)
-        .in('estado', ['pendiente', 'confirmado'])
-        .gte('fecha_hora', new Date().toISOString())
+    // Paciente inactivo (recién desactivado en este guardado, o ya lo estaba
+    // de antes): liberar series y turnos futuros con la misma lógica que usa
+    // la acción "Marcar como inactivo" del menú. Se llama sin importar si
+    // paciente.activo ya era false, para que un reintento después de un fallo
+    // parcial (ej. pacientes.activo sí se guardó pero series/turnos no)
+    // pueda terminar el trabajo — desactivarPaciente es idempotente.
+    if (!activo) {
+      const resultadoBaja = await desactivarPaciente(supabase, paciente.id, esColaborador)
+      if (!resultadoBaja.ok) {
+        setError(`No se pudo completar la baja del paciente: ${resultadoBaja.error}`)
+        setLoading(false)
+        return
+      }
     }
 
     // Sync medications: replace all existing ones

@@ -13,6 +13,7 @@ import { createClient } from '@/lib/supabase/client'
 import type { Paciente, Turno } from '@/types/database'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import FotoPacienteSlide from '@/components/pacientes/FotoPacienteSlide'
+import InactivarPacienteSlide from '@/components/pacientes/InactivarPacienteSlide'
 import { useEffectiveTerapeutaId } from '@/lib/auth/useEffectiveTerapeutaId'
 
 export interface SummaryData {
@@ -47,6 +48,7 @@ export default function PacienteHeader({
   const { esColaborador } = useEffectiveTerapeutaId()
   const [menuOpen, setMenuOpen] = useState(false)
   const [confirmOpen, setConfirmOpen] = useState(false)
+  const [inactivarOpen, setInactivarOpen] = useState(false)
   const [fotoOpen, setFotoOpen] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -222,6 +224,16 @@ export default function PacienteHeader({
                   <svg viewBox="0 0 24 24"><path d="M12 20h9M16 3l5 5-11 11H5v-5z" /></svg>
                   <span>Editar paciente</span>
                 </button>
+                {paciente.activo && (
+                  <button
+                    className="ph-menu-item"
+                    role="menuitem"
+                    onClick={() => { setMenuOpen(false); setInactivarOpen(true) }}
+                  >
+                    <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="5" rx="1" /><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9" /><path d="M10 13h4" /></svg>
+                    <span>Marcar como inactivo</span>
+                  </button>
+                )}
                 {!esColaborador && (
                   <>
                     <div className="ph-menu-sep" />
@@ -309,6 +321,16 @@ export default function PacienteHeader({
         variant="danger"
         onConfirm={() => { setConfirmOpen(false); handleEliminar() }}
         onCancel={() => setConfirmOpen(false)}
+      />
+
+      <InactivarPacienteSlide
+        open={inactivarOpen}
+        onClose={() => setInactivarOpen(false)}
+        paciente={paciente}
+        onDone={() => {
+          setInactivarOpen(false)
+          router.refresh()
+        }}
       />
 
       <FotoPacienteSlide

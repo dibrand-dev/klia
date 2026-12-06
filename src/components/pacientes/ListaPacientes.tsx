@@ -10,6 +10,7 @@ import { formatNombreCompleto } from '@/lib/utils'
 import { createClient } from '@/lib/supabase/client'
 import type { Paciente } from '@/types/database'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
+import InactivarPacienteSlide from '@/components/pacientes/InactivarPacienteSlide'
 import { useEffectiveTerapeutaId } from '@/lib/auth/useEffectiveTerapeutaId'
 import { estadoAutorizacion } from '@/lib/pacientes/estadoAutorizacion'
 import './directorio.css'
@@ -188,6 +189,19 @@ export default function ListaPacientes({
   // activa la card eliminada seguía apareciendo. Se saca a mano acá.
   function handlePacienteEliminado(id: string) {
     setResultadosBusqueda((prev) => (prev ? prev.filter((p) => p.id !== id) : prev))
+  }
+
+  // Mismo criterio que handlePacienteEliminado (KL1-T80): resultadosBusqueda
+  // es un snapshot cliente desacoplado de los props del server, y
+  // router.refresh() no lo toca. Si el filtro de Estado actual es "activo",
+  // la card recién inactivada ya no cumple ese filtro — se saca de la lista.
+  // Si no hay filtro de estado (o es "inactivo"), se actualiza en el lugar.
+  function handlePacienteInactivado(id: string) {
+    setResultadosBusqueda((prev) => {
+      if (!prev) return prev
+      if (estadoActual === 'activo') return prev.filter((p) => p.id !== id)
+      return prev.map((p) => (p.id === id ? { ...p, activo: false } : p))
+    })
   }
 
   function pushParams(estado: string, ultimaCita: string) {
@@ -380,7 +394,12 @@ export default function ListaPacientes({
         <>
           <div className="dir-grid">
             {filtrados.map((paciente) => (
-              <PacienteCard key={paciente.id} paciente={paciente} onEliminado={handlePacienteEliminado} />
+              <PacienteCard
+                key={paciente.id}
+                paciente={paciente}
+                onEliminado={handlePacienteEliminado}
+                onInactivado={handlePacienteInactivado}
+              />
             ))}
           </div>
 
@@ -446,11 +465,18 @@ function Paginador({
   )
 }
 
-function PacienteCard({ paciente, onEliminado }: { paciente: PacienteListado; onEliminado: (id: string) => void }) {
+function PacienteCard({
+  paciente, onEliminado, onInactivado,
+}: {
+  paciente: PacienteListado
+  onEliminado: (id: string) => void
+  onInactivado: (id: string) => void
+}) {
   const router = useRouter()
   const { esColaborador } = useEffectiveTerapeutaId()
   const [menuOpen, setMenuOpen] = useState(false)
   const [confirmOpen, setConfirmOpen] = useState(false)
+  const [inactivarOpen, setInactivarOpen] = useState(false)
   const [fotoError, setFotoError] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
 
@@ -525,6 +551,12 @@ function PacienteCard({ paciente, onEliminado }: { paciente: PacienteListado; on
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}><path d="M12 20h9" /><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>
                 Editar
               </button>
+              {paciente.activo && (
+                <button onClick={(e) => { e.stopPropagation(); setMenuOpen(false); setInactivarOpen(true) }}>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}><rect x="3" y="4" width="18" height="5" rx="1" /><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9" /><path d="M10 13h4" /></svg>
+                  Marcar como inactivo
+                </button>
+              )}
               {!esColaborador && (
                 <button className="danger" onClick={(e) => { e.stopPropagation(); setMenuOpen(false); setConfirmOpen(true) }}>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}><path d="M3 6h18" /><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" /></svg>
@@ -590,6 +622,17 @@ function PacienteCard({ paciente, onEliminado }: { paciente: PacienteListado; on
       variant="danger"
       onConfirm={() => { setConfirmOpen(false); doEliminar() }}
       onCancel={() => setConfirmOpen(false)}
+    />
+
+    <InactivarPacienteSlide
+      open={inactivarOpen}
+      onClose={() => setInactivarOpen(false)}
+      paciente={paciente}
+      onDone={() => {
+        setInactivarOpen(false)
+        onInactivado(paciente.id)
+        router.refresh()
+      }}
     />
   </>
   )
