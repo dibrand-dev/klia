@@ -80,7 +80,7 @@
 .dir-bdg { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 8px; border-radius: 100px; font-size: 10.5px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; white-space: nowrap; }
 .dir-bdg::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; flex: none; }
 .dir-bdg.trat { background: var(--accent-soft); color: var(--accent-ink); }
-.dir-bdg.alta { background: var(--ok-soft); color: #0B6B4A; }
+.dir-bdg.inactivo { background: var(--surface-3); color: var(--muted); }
 .dir-bdg.alert { background: var(--danger-soft); color: var(--danger); }
 .dir-bdg.porvencer { background: var(--warn-soft); color: var(--warn); }
 

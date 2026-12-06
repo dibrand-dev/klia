@@ -30,7 +30,7 @@ const AVBG = ['#D6E0F5', '#FFD3CC', '#D5EFDF', '#FFF1D6', '#E8DAFF', '#DCEEF2']
 const ESTADOS: [string, string][] = [
   ['', 'Estado: todos'],
   ['activo', 'En tratamiento'],
-  ['inactivo', 'De alta'],
+  ['inactivo', 'Inactivo'],
 ]
 
 const SEG: [string, string][] = [
@@ -569,7 +569,7 @@ function PacienteCard({
       </div>
 
       <div className="dir-pc-badges">
-        {paciente.activo ? <span className="dir-bdg trat">En tratamiento</span> : <span className="dir-bdg alta">De alta</span>}
+        {paciente.activo ? <span className="dir-bdg trat">En tratamiento</span> : <span className="dir-bdg inactivo">Inactivo</span>}
         {autorizacion && (
           <span className={`dir-bdg ${autorizacion.tono === 'vencida' ? 'alert' : 'porvencer'}`}>{autorizacion.label}</span>
         )}
