@@ -196,6 +196,18 @@ export function bucketizarResumen(resumen: Record<string, number>): ResumenFicha
   return resultado
 }
 
+// "Otros registros" en el paso 3 ("Qué se mueve") — a diferencia de las 4
+// categorías con nombre propio, que siempre se muestran (con "No hay nada
+// para mover" si corresponde), esta fila solo aparece si hay algo que
+// mostrar de alguna de las dos fichas.
+export function totalOtrosRegistros(resumenQueda: ResumenFicha, resumenAbsorbida: ResumenFicha): number {
+  return resumenQueda.otros + resumenAbsorbida.otros
+}
+
+export function mostrarOtrosRegistros(resumenQueda: ResumenFicha, resumenAbsorbida: ResumenFicha): boolean {
+  return totalOtrosRegistros(resumenQueda, resumenAbsorbida) > 0
+}
+
 // "Posibles duplicados" (paso 1) — a diferencia de elegirPacienteExistente
 // (duplicados.ts), que elige UNA mejor coincidencia para el dedupe
 // automático de la reserva pública, acá se listan TODAS las fichas que

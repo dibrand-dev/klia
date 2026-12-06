@@ -9,6 +9,8 @@ import {
   motivosYBloqueo,
   mapearErrorUnificar,
   bucketizarResumen,
+  totalOtrosRegistros,
+  mostrarOtrosRegistros,
   type FichaParaComparar,
 } from './unificar'
 
@@ -182,4 +184,22 @@ test('bucketizarResumen: distribuye las 4 tablas con nombre propio y suma el res
 
 test('bucketizarResumen: sin ninguna tabla devuelve todo en cero', () => {
   assert.deepEqual(bucketizarResumen({}), { turnos: 0, notasClinicas: 0, cobros: 0, archivos: 0, otros: 0 })
+})
+
+const SIN_OTROS = { turnos: 0, notasClinicas: 0, cobros: 0, archivos: 0, otros: 0 }
+
+test('totalOtrosRegistros: suma el campo "otros" de las dos fichas', () => {
+  const queda = { ...SIN_OTROS, otros: 2 }
+  const absorbida = { ...SIN_OTROS, otros: 5 }
+  assert.equal(totalOtrosRegistros(queda, absorbida), 7)
+})
+
+test('mostrarOtrosRegistros: 0 en las dos fichas → oculta', () => {
+  assert.equal(mostrarOtrosRegistros(SIN_OTROS, SIN_OTROS), false)
+})
+
+test('mostrarOtrosRegistros: alguna de las dos fichas con otros > 0 → visible', () => {
+  const conOtros = { ...SIN_OTROS, otros: 3 }
+  assert.equal(mostrarOtrosRegistros(SIN_OTROS, conOtros), true)
+  assert.equal(mostrarOtrosRegistros(conOtros, SIN_OTROS), true)
 })

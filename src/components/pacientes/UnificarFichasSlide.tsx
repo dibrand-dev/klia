@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import SlideOver from '@/components/ui/SlideOver'
 import { formatNombreCompleto } from '@/lib/utils'
-import { pluralizar, armarElecciones, type LadoEleccion } from '@/lib/pacientes/unificar'
+import { pluralizar, armarElecciones, mostrarOtrosRegistros, totalOtrosRegistros, type LadoEleccion } from '@/lib/pacientes/unificar'
 import './unificar-fichas.css'
 
 interface Props {
@@ -102,7 +102,6 @@ export default function UnificarFichasSlide({ open, onClose, paciente, onDone }:
       if (cancelado.current) return
       const items: Candidato[] = res.ok ? data.items : []
       setSugerencias(items)
-      setCandidatoId(items[0]?.id ?? null)
     } catch {
       if (!cancelado.current) setSugerencias([])
     } finally {
@@ -151,7 +150,9 @@ export default function UnificarFichasSlide({ open, onClose, paciente, onDone }:
 
   const listaActual = resultadosBusqueda ?? sugerencias ?? []
   useEffect(() => {
-    if (!listaActual.some((c) => c.id === candidatoId)) setCandidatoId(listaActual[0]?.id ?? null)
+    // Nunca autoseleccionar: si el candidato elegido ya no está en la lista
+    // (cambió la búsqueda), se vuelve a "sin elegir" — nunca al primero.
+    if (!listaActual.some((c) => c.id === candidatoId)) setCandidatoId(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resultadosBusqueda, sugerencias])
 
@@ -432,25 +433,52 @@ function PasoUno({
   setCandidatoId: (id: string) => void
   hayBusqueda: boolean
 }) {
-  const buscador = (
-    <div className="uf-srch">
-      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" /><path d="M21 21l-4.3-4.3" /></svg>
-      <input
-        type="text"
-        placeholder="Buscar por nombre, DNI, teléfono o email"
-        autoComplete="off"
-        aria-label="Buscar paciente"
-        value={busqueda}
-        onChange={(e) => setBusqueda(e.target.value)}
-      />
-    </div>
-  )
+  // Único return con el input del buscador SIEMPRE presente, con la misma
+  // key ("search") en las dos vistas — React lo reconcilia por key en vez de
+  // por posición, así que mover el input de lugar (abajo en "Posibles
+  // duplicados", arriba en "Resultados") nunca lo desmonta: no se pierde
+  // foco ni caret al tipear de corrido. Antes, el buscador era una variable
+  // JSX local que ocupaba una posición distinta del array de hijos en cada
+  // rama del if/return — misma "identidad" en el código, pero un nodo del
+  // árbol distinto para React, que lo desmontaba y remontaba en cada toggle.
+  return (
+    <>
+      {!hayBusqueda && (
+        <section key="dups">
+          <div className="uf-sh"><h3>Posibles duplicados</h3>{!cargando && <span className="uf-cnt">{lista.length}</span>}</div>
+          {cargando ? (
+            <p className="uf-sp">Buscando posibles duplicados…</p>
+          ) : lista.length === 0 ? (
+            <div className="uf-empty">
+              <span className="uf-ei"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6" /></svg></span>
+              <b>No encontramos posibles duplicados</b>
+              <p>Ninguna otra ficha comparte nombre, teléfono, email o DNI con la de {nombreCompleto}.</p>
+            </div>
+          ) : (
+            <>
+              <p className="uf-sp">Fichas que se parecen a la de <b>{nombreCompleto}</b>. Elegí la que querés unir.</p>
+              <ListaCandidatos lista={lista} candidatoId={candidatoId} setCandidatoId={setCandidatoId} conMotivos />
+            </>
+          )}
+        </section>
+      )}
 
-  if (hayBusqueda) {
-    return (
-      <>
-        {buscador}
-        <section>
+      {!hayBusqueda && <div key="or" className="uf-or"><span>o buscá a mano</span></div>}
+
+      <div key="search" className="uf-srch">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" /><path d="M21 21l-4.3-4.3" /></svg>
+        <input
+          type="text"
+          placeholder="Buscar por nombre, DNI, teléfono o email"
+          autoComplete="off"
+          aria-label="Buscar paciente"
+          value={busqueda}
+          onChange={(e) => setBusqueda(e.target.value)}
+        />
+      </div>
+
+      {hayBusqueda && (
+        <section key="results">
           <div className="uf-sh"><h3>Resultados</h3>{!buscando && <span className="uf-cnt">{lista.length}</span>}</div>
           {buscando ? (
             <p className="uf-sp">Buscando…</p>
@@ -464,31 +492,7 @@ function PasoUno({
             <ListaCandidatos lista={lista} candidatoId={candidatoId} setCandidatoId={setCandidatoId} conMotivos={false} />
           )}
         </section>
-      </>
-    )
-  }
-
-  return (
-    <>
-      <section>
-        <div className="uf-sh"><h3>Posibles duplicados</h3>{!cargando && <span className="uf-cnt">{lista.length}</span>}</div>
-        {cargando ? (
-          <p className="uf-sp">Buscando posibles duplicados…</p>
-        ) : lista.length === 0 ? (
-          <div className="uf-empty">
-            <span className="uf-ei"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6" /></svg></span>
-            <b>No encontramos posibles duplicados</b>
-            <p>Ninguna otra ficha comparte nombre, teléfono, email o DNI con la de {nombreCompleto}.</p>
-          </div>
-        ) : (
-          <>
-            <p className="uf-sp">Fichas que se parecen a la de <b>{nombreCompleto}</b>. Elegí la que querés unir.</p>
-            <ListaCandidatos lista={lista} candidatoId={candidatoId} setCandidatoId={setCandidatoId} conMotivos />
-          </>
-        )}
-      </section>
-      <div className="uf-or"><span>o buscá a mano</span></div>
-      {buscador}
+      )}
     </>
   )
 }
@@ -542,7 +546,8 @@ function PasoDos({
   const nombreOtra = formatNombreCompleto(comparacion.otraFicha.nombre, comparacion.otraFicha.apellido)
   const r = comparacion.fichaActual.resumen
   const ro = comparacion.otraFicha.resumen
-  const resumenTxt = (s: FichaResumen) => `${s.turnos} turnos · ${s.notasClinicas} notas · ${s.cobros} cobros · ${s.archivos} archivos`
+  const resumenTxt = (s: FichaResumen) =>
+    `${s.turnos} ${pluralizar(s.turnos, 'turno', 'turnos')} · ${s.notasClinicas} ${pluralizar(s.notasClinicas, 'nota', 'notas')} · ${s.cobros} ${pluralizar(s.cobros, 'cobro', 'cobros')} · ${s.archivos} ${pluralizar(s.archivos, 'archivo', 'archivos')}`
 
   function elegir(key: string, lado: LadoEleccion) {
     setSelecciones((prev) => ({ ...prev, [key]: lado }))
@@ -694,7 +699,7 @@ function Bloqueo({ onEditarDni, onElegirOtra }: { onEditarDni: () => void; onEle
     <div className="uf-res bad" role="alert">
       <div className="uf-ri"><svg viewBox="0 0 24 24"><path d="M12 3l10 18H2z" /><path d="M12 10v5M12 18h.01" /></svg></div>
       <h3>Tienen DNI distinto</h3>
-      <p>Tienen DNI distinto. Si es un error de carga, corregilo antes de unificar.</p>
+      <p>Si es un error de carga, corregilo antes de unificar.</p>
       <div className="uf-opts" style={{ marginTop: 14 }}>
         <button type="button" className="uf-so-opt" onClick={onEditarDni}>
           <span className="uf-oi"><svg viewBox="0 0 24 24"><path d="M12 20h9M16 3l5 5-11 11H5v-5z" /></svg></span>
@@ -792,6 +797,20 @@ function PasoTres({
               </li>
             )
           })}
+          {mostrarOtrosRegistros(resumenQueda, resumenAbsorbida) && (
+            <li className={`uf-mv${resumenAbsorbida.otros === 0 ? ' zero' : ''}`}>
+              <span className="uf-oi"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M8 12h.01M12 12h.01M16 12h.01" /></svg></span>
+              <span className="uf-mt">
+                <b>Otros registros</b>
+                {resumenAbsorbida.otros === 0 ? (
+                  <em>No hay nada para mover</em>
+                ) : (
+                  <em>{pluralizar(resumenAbsorbida.otros, 'Se pasa', 'Se pasan')} {resumenAbsorbida.otros} desde <span className="mono">{absorbidaInfo.codigoPaciente}</span></em>
+                )}
+              </span>
+              <span className="uf-tot"><b>{totalOtrosRegistros(resumenQueda, resumenAbsorbida)}</b><em>en total</em></span>
+            </li>
+          )}
         </ul>
       </section>
 
