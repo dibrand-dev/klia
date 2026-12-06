@@ -3,6 +3,7 @@
 import type { ProfileData, SedePublica } from '@/app/p/[slug]/page'
 import type { ConfirmacionData } from './BookingClient'
 import { getTerminologia } from '@/hooks/useTerminologia'
+import { buildGCalUrl } from '@/lib/booking/google-calendar-link'
 
 interface DatosForm {
   nombre: string
@@ -47,17 +48,6 @@ function formatFecha(fechaStr: string): string {
   const date = new Date(y, m - 1, d)
   return date.toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
     .replace(/^\w/, c => c.toUpperCase())
-}
-
-function buildGCalUrl(params: { title: string; start: string; end: string; details: string }): string {
-  const fmt = (s: string) => s.replace(/[-:]/g, '').replace('.000Z', 'Z')
-  const q = new URLSearchParams({
-    action: 'TEMPLATE',
-    text: params.title,
-    dates: `${fmt(params.start)}/${fmt(params.end)}`,
-    details: params.details,
-  })
-  return `https://calendar.google.com/calendar/render?${q}`
 }
 
 export default function StepConfirmacion({ profile, tipo, tipoTurnoId, tipoResuelto, fecha, hora, modalidad, confirmacion, datosForm, sede }: Props) {
