@@ -224,7 +224,7 @@ export default function PacienteHeader({
                   <svg viewBox="0 0 24 24"><path d="M12 20h9M16 3l5 5-11 11H5v-5z" /></svg>
                   <span>Editar paciente</span>
                 </button>
-                {paciente.activo && (
+                {paciente.activo && !esColaborador && (
                   <button
                     className="ph-menu-item"
                     role="menuitem"

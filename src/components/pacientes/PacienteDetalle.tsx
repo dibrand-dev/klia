@@ -324,13 +324,15 @@ export default function PacienteDetalle({
     }
 
 
-    // Paciente inactivo (recién desactivado en este guardado, o ya lo estaba
-    // de antes): liberar series y turnos futuros con la misma lógica que usa
-    // la acción "Marcar como inactivo" del menú. Se llama sin importar si
-    // paciente.activo ya era false, para que un reintento después de un fallo
-    // parcial (ej. pacientes.activo sí se guardó pero series/turnos no)
-    // pueda terminar el trabajo — desactivarPaciente es idempotente.
-    if (!activo) {
+    // Si el paciente pasó de activo a inactivo en este guardado, liberar
+    // series y turnos futuros con la misma lógica que usa la acción "Marcar
+    // como inactivo" del menú. Solo en la transición (no en cada guardado de
+    // un paciente ya inactivo): paciente.activo viene de las props del
+    // server y no cambia hasta el próximo router.refresh(), así que si este
+    // paso falla y el usuario reintenta Guardar sin recargar la página,
+    // paciente.activo sigue en true y la baja se vuelve a intentar —
+    // desactivarPaciente es idempotente, no duplica efectos.
+    if (!activo && paciente.activo) {
       const resultadoBaja = await desactivarPaciente(supabase, paciente.id, esColaborador)
       if (!resultadoBaja.ok) {
         setError(`No se pudo completar la baja del paciente: ${resultadoBaja.error}`)

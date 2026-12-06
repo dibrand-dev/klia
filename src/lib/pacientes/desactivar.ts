@@ -26,10 +26,16 @@ export type ResultadoDesactivarPaciente =
 // auth.uid()=terapeuta_id) — por eso el paso 1 pasa por la RPC
 // actualizar_paciente_colaborador (acepta un payload parcial) cuando
 // esColaborador. `turnos_recurrentes` tampoco tiene policy de colaboradora
-// ni una RPC equivalente: si una colaboradora da de baja un paciente con
-// series activas, el paso 2 va a fallar con un error de permisos real — no
-// es un bug nuevo de esta función, es el mismo límite que ya existía (antes
-// se ignoraba en silencio).
+// ni una RPC equivalente, pero a diferencia de `pacientes` el UPDATE no
+// lanza error: RLS filtra las filas en silencio y el paso 2 "sale bien" con
+// 0 filas afectadas, sin dar de baja ninguna serie — mientras que el paso 3
+// sí tiene policy de colaboradora en `turnos`, así que SÍ borra los turnos
+// futuros de esa serie que sigue activa (verificado en producción). Por eso
+// "Marcar como inactivo" del menú está oculto para colaboradoras
+// (PacienteHeader.tsx, PacienteCard en ListaPacientes.tsx) — el switch de
+// "Editar paciente" sigue expuesto a colaboradoras y hereda esta misma
+// limitación sin corregir (necesitaría una RPC o una policy nueva para
+// turnos_recurrentes, fuera de alcance de este fix).
 export async function desactivarPaciente(
   supabase: SupabaseClient<Database>,
   pacienteId: string,
