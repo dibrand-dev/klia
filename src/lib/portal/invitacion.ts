@@ -1,5 +1,5 @@
 import { serviceClient } from '@/lib/supabase/service'
-import { enviarEmail } from '@/lib/brevo'
+import { enviarEmailPaciente } from '@/lib/brevo'
 import { puedeUsarPortal, tieneAccesoActivadoAlgunaVez } from '@/lib/portal/acceso'
 import { diasRetencionPorPlan } from '@/lib/portal/retencion'
 
@@ -254,7 +254,7 @@ export async function crearInvitacionPaciente(params: {
 
   const [{ data: paciente }, { data: profile }] = await Promise.all([
     db.from('pacientes').select('id, nombre, apellido, email').eq('id', pacienteId).eq('terapeuta_id', terapeutaId).maybeSingle(),
-    db.from('profiles').select('plan').eq('id', terapeutaId).maybeSingle(),
+    db.from('profiles').select('plan, email').eq('id', terapeutaId).maybeSingle(),
   ])
 
   if (!paciente) return { ok: false, status: 404, error: 'paciente_no_encontrado' }
@@ -356,11 +356,12 @@ export async function crearInvitacionPaciente(params: {
       }
 
       try {
-        await enviarEmail({
+        await enviarEmailPaciente({
           destinatario: email,
           nombreDestinatario: nombrePaciente || email,
           asunto: `${nombreProfesional} te dio acceso a su portal de pacientes`,
           htmlContent: emailVinculoPortal(nombreProfesional, paciente.nombre),
+          profesional: { nombre: nombreProfesional, apellido: '', email: profile?.email ?? null },
         })
       } catch (emailError) {
         // Nunca el link de activación ni el HTML del mail en el log — solo el
@@ -444,11 +445,12 @@ export async function crearInvitacionPaciente(params: {
   }
 
   try {
-    await enviarEmail({
+    await enviarEmailPaciente({
       destinatario: email,
       nombreDestinatario: nombrePaciente || email,
       asunto: `${nombreProfesional} te invitó a su portal de pacientes`,
       htmlContent: emailInvitacionPaciente(nombreProfesional, paciente.nombre, linkData.properties.action_link, diasRetencion),
+      profesional: { nombre: nombreProfesional, apellido: '', email: profile?.email ?? null },
     })
   } catch (emailError) {
     // Nunca el link de activación ni el HTML del mail en el log — solo el

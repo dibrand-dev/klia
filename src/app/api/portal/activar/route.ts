@@ -3,7 +3,7 @@ import { createClient } from '@/lib/supabase/server'
 import { serviceClient } from '@/lib/supabase/service'
 import { puedeUsarPortal, tieneAccesoActivadoAlgunaVez } from '@/lib/portal/acceso'
 import { emailCuentaActivada, enmascararEmail } from '@/lib/portal/invitacion'
-import { enviarEmail } from '@/lib/brevo'
+import { enviarEmailPaciente } from '@/lib/brevo'
 
 export const runtime = 'nodejs'
 
@@ -74,15 +74,16 @@ export async function POST() {
     try {
       const [{ data: paciente }, { data: profile }] = await Promise.all([
         db.from('pacientes').select('nombre, apellido').eq('id', accesoPrincipal.paciente_id).maybeSingle(),
-        db.from('profiles').select('nombre, apellido').eq('id', accesoPrincipal.terapeuta_id).maybeSingle(),
+        db.from('profiles').select('nombre, apellido, email').eq('id', accesoPrincipal.terapeuta_id).maybeSingle(),
       ])
       const nombrePaciente = paciente ? `${paciente.nombre} ${paciente.apellido}`.trim() : ''
       const nombreProfesional = profile ? [profile.nombre, profile.apellido].filter(Boolean).join(' ') || 'Tu profesional' : 'Tu profesional'
-      await enviarEmail({
+      await enviarEmailPaciente({
         destinatario: user.email,
         nombreDestinatario: nombrePaciente || user.email,
         asunto: 'Tu cuenta de KLIA está lista',
         htmlContent: emailCuentaActivada(nombreProfesional, nombrePaciente),
+        profesional: { nombre: nombreProfesional, apellido: '', email: profile?.email ?? null },
       })
     } catch (emailError) {
       console.error('[portal/activar] Error enviando email de cuenta activada:', enmascararEmail(user.email), (emailError as Error)?.message)

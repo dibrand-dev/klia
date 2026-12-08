@@ -1,4 +1,4 @@
-import { enviarEmail } from '@/lib/brevo'
+import { enviarEmailPaciente } from '@/lib/brevo'
 import { emailBookingConfirmacion } from '@/lib/email-templates'
 import { sincronizarTurnoCreado } from '@/lib/sync-google-calendar'
 import { formatFechaHoraArgentina } from '@/lib/timezone'
@@ -40,7 +40,7 @@ async function enviarEmailConfirmacionTurno(
 
   const [{ data: turno }, { data: profile }] = await Promise.all([
     supabase.from('turnos').select('*, paciente:pacientes(*), tipo_turno_rel:tipos_turno(nombre), sucursal:sucursales(direccion)').eq('id', turnoId).single(),
-    supabase.from('profiles').select('nombre, apellido, especialidad').eq('id', terapeutaId).single(),
+    supabase.from('profiles').select('nombre, apellido, especialidad, email').eq('id', terapeutaId).single(),
   ])
 
   if (!turno || !profile) return
@@ -72,13 +72,14 @@ async function enviarEmailConfirmacionTurno(
     location: (turno.modalidad === 'presencial' && direccionSede) ? direccionSede : (turno.modalidad === 'videollamada' && meetLink ? meetLink : undefined),
   })
 
-  const { messageId } = await enviarEmail({
+  const { messageId } = await enviarEmailPaciente({
     destinatario,
     nombreDestinatario: `${paciente.nombre as string} ${paciente.apellido as string}`,
     asunto,
     htmlContent: emailBookingConfirmacion({
       pacienteNombre: `${paciente.nombre as string} ${paciente.apellido as string}`,
       profesionalNombre: `${profile.nombre} ${profile.apellido}`,
+      profesionalEmail: profile.email ?? null,
       especialidad: profile.especialidad ?? '',
       tipo: tipoLabel,
       fecha: fechaFmt,
@@ -93,6 +94,7 @@ async function enviarEmailConfirmacionTurno(
       tipoPropio: !!nombreTipoPropio,
       gcalUrl,
     }),
+    profesional: { nombre: profile.nombre, apellido: profile.apellido, email: profile.email ?? null },
   })
 
   // Logueo en email_log separado del envío en sí — mismo patrón defensivo que

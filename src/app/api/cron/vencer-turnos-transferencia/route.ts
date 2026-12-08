@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { format } from 'date-fns'
 import { es } from 'date-fns/locale'
 import { zonedDateArgentina } from '@/lib/timezone'
-import { enviarEmail } from '@/lib/brevo'
+import { enviarEmailPaciente } from '@/lib/brevo'
 import { emailTurnoTransferenciaVencido } from '@/lib/email-templates'
 import { sincronizarTurnoCancelado } from '@/lib/sync-google-calendar'
 import { verificarCron } from '@/lib/cron-auth'
@@ -68,7 +68,7 @@ export async function GET(req: NextRequest) {
   const terapeutaIds = Array.from(new Set(turnosANotificar.map(t => t.terapeuta_id)))
   const { data: profesionales } = await db
     .from('profiles')
-    .select('id, nombre, apellido, booking_slug')
+    .select('id, nombre, apellido, email, booking_slug')
     .in('id', terapeutaIds)
 
   const profesionalPorId = new Map((profesionales ?? []).map(p => [p.id, p]))
@@ -94,16 +94,18 @@ export async function GET(req: NextRequest) {
 
     try {
       const fecha = format(zonedDateArgentina(turno.fecha_hora), "EEEE d 'de' MMMM", { locale: es })
-      await enviarEmail({
+      await enviarEmailPaciente({
         destinatario: paciente.email,
         nombreDestinatario: `${paciente.nombre} ${paciente.apellido}`,
         asunto: `Tu reserva con ${profesional.nombre} ${profesional.apellido} venció`,
         htmlContent: emailTurnoTransferenciaVencido({
           pacienteNombre: `${paciente.nombre} ${paciente.apellido}`,
           profesionalNombre: `${profesional.nombre} ${profesional.apellido}`,
+          profesionalEmail: profesional.email,
           fecha,
           bookingSlug: profesional.booking_slug,
         }),
+        profesional: { nombre: profesional.nombre, apellido: profesional.apellido, email: profesional.email },
       })
       emailsEnviados++
     } catch (err) {

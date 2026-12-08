@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { getEffectiveTerapeutaIdServer } from '@/lib/auth/getEffectiveTerapeutaId'
 import { serviceClient } from '@/lib/supabase/service'
-import { enviarEmail } from '@/lib/brevo'
+import { enviarEmailPaciente } from '@/lib/brevo'
 import { emailPlanAlimentarioCompartido } from '@/lib/email-templates'
 import { formatNombreCompleto } from '@/lib/utils'
 
@@ -54,17 +54,18 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
   const planUrl = `${appUrl}/p/plan/${activo.token}`
 
   try {
-    await enviarEmail({
+    await enviarEmailPaciente({
       destinatario: email,
       nombreDestinatario: formatNombreCompleto(paciente.nombre, paciente.apellido),
       asunto,
       htmlContent: emailPlanAlimentarioCompartido({
         pacienteNombre: paciente.nombre,
         profesionalNombre: profile ? formatNombreCompleto(profile.nombre, profile.apellido) : 'tu profesional',
+        profesionalEmail: profile?.email ?? null,
         planUrl,
         mensajePersonalizado: mensaje,
       }),
-      ...(profile?.email ? { replyTo: { email: profile.email, name: formatNombreCompleto(profile.nombre, profile.apellido) } } : {}),
+      profesional: { nombre: profile?.nombre ?? '', apellido: profile?.apellido ?? '', email: profile?.email ?? null },
     })
   } catch (err) {
     console.error('[compartir/email] Error al enviar email:', err)
