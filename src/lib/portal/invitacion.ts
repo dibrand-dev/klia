@@ -54,7 +54,7 @@ a:hover{color:#16389F}
 <tr><td align="center" style="padding:32px 12px;">
 <!--[if mso]><table role="presentation" width="560" border="0" cellspacing="0" cellpadding="0"><tr><td><![endif]-->
 <table role="presentation" class="container" width="560" border="0" cellspacing="0" cellpadding="0" style="width:560px;max-width:560px;">
-<tr><td style="padding:0 4px 18px 4px;"><img src="${LOGO_URL}" width="92" alt="KLIA" style="width:92px;height:auto;"></td></tr>
+<tr><td style="padding:0 4px 18px 4px;"><img src="${LOGO_URL}" width="92" alt="Klia" style="width:92px;height:auto;"></td></tr>
 <tr><td bgcolor="#FFFFFF" style="background-color:#FFFFFF;border:1px solid #E7E9EE;border-radius:12px;">
 <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0">
 <tr><td class="px" style="padding:36px 40px 8px 40px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;">
@@ -83,7 +83,7 @@ a:hover{color:#16389F}
 </td></tr>
 </table>
 </td></tr>
-<tr><td style="padding:20px 8px 0 8px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:12px;line-height:18px;color:#5B6472;">Recibiste este mail porque ${nombreProfesional} te registró como paciente en KLIA. Si no la conocés, podés ignorar este mensaje.</td></tr>
+<tr><td style="padding:20px 8px 0 8px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:12px;line-height:18px;color:#5B6472;">Recibiste este mail porque ${nombreProfesional} te registró como paciente en Klia. Si no la conocés, podés ignorar este mensaje.</td></tr>
 </table>
 <!--[if mso]></td></tr></table><![endif]-->
 </td></tr>
@@ -109,7 +109,7 @@ export function emailCuentaActivada(nombreProfesional: string, nombrePaciente: s
 <meta name="x-apple-disable-message-reformatting">
 <meta name="color-scheme" content="light">
 <meta name="supported-color-schemes" content="light">
-<title>Tu cuenta de KLIA está lista</title>
+<title>Tu cuenta de Klia está lista</title>
 <!--[if mso]><noscript><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml></noscript><![endif]-->
 <style>
 body{margin:0;padding:0;width:100%!important;-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%}
@@ -126,12 +126,12 @@ a:hover{color:#16389F}
 <tr><td align="center" style="padding:32px 12px;">
 <!--[if mso]><table role="presentation" width="560" border="0" cellspacing="0" cellpadding="0"><tr><td><![endif]-->
 <table role="presentation" class="container" width="560" border="0" cellspacing="0" cellpadding="0" style="width:560px;max-width:560px;">
-<tr><td style="padding:0 4px 18px 4px;"><img src="${LOGO_URL}" width="92" alt="KLIA" style="width:92px;height:auto;"></td></tr>
+<tr><td style="padding:0 4px 18px 4px;"><img src="${LOGO_URL}" width="92" alt="Klia" style="width:92px;height:auto;"></td></tr>
 <tr><td bgcolor="#FFFFFF" style="background-color:#FFFFFF;border:1px solid #E7E9EE;border-radius:12px;">
 <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0">
 <tr><td class="px" style="padding:36px 40px 8px 40px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;">
 <p style="margin:0 0 6px 0;font-size:13px;line-height:18px;color:#5B6472;">Nutrición · Portal del paciente</p>
-<h1 class="h1" style="margin:0 0 18px 0;font-size:24px;line-height:30px;font-weight:700;color:#0B1220;">Tu cuenta de KLIA está lista</h1>
+<h1 class="h1" style="margin:0 0 18px 0;font-size:24px;line-height:30px;font-weight:700;color:#0B1220;">Tu cuenta de Klia está lista</h1>
 <p style="margin:0 0 28px 0;font-size:16px;line-height:24px;color:#1F2937;">Hola, ${nombre}: tu cuenta quedó activada. Para ingresar siempre usá este link:</p>
 </td></tr>
 <tr><td align="center" class="px" style="padding:0 40px 28px 40px;">
@@ -149,7 +149,7 @@ a:hover{color:#16389F}
 </td></tr>
 </table>
 </td></tr>
-<tr><td style="padding:20px 8px 0 8px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:12px;line-height:18px;color:#5B6472;">Recibiste este mail porque activaste tu cuenta del portal de pacientes de ${nombreProfesional} en KLIA. Si no fuiste vos, contactá a tu profesional.</td></tr>
+<tr><td style="padding:20px 8px 0 8px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:12px;line-height:18px;color:#5B6472;">Recibiste este mail porque activaste tu cuenta del portal de pacientes de ${nombreProfesional} en Klia. Si no fuiste vos, contactá a tu profesional.</td></tr>
 </table>
 <!--[if mso]></td></tr></table><![endif]-->
 </td></tr>
@@ -193,14 +193,14 @@ a:hover{color:#16389F}
 <tr><td align="center" style="padding:32px 12px;">
 <!--[if mso]><table role="presentation" width="560" border="0" cellspacing="0" cellpadding="0"><tr><td><![endif]-->
 <table role="presentation" class="container" width="560" border="0" cellspacing="0" cellpadding="0" style="width:560px;max-width:560px;">
-<tr><td style="padding:0 4px 18px 4px;"><img src="${LOGO_URL}" width="92" alt="KLIA" style="width:92px;height:auto;"></td></tr>
+<tr><td style="padding:0 4px 18px 4px;"><img src="${LOGO_URL}" width="92" alt="Klia" style="width:92px;height:auto;"></td></tr>
 <tr><td bgcolor="#FFFFFF" style="background-color:#FFFFFF;border:1px solid #E7E9EE;border-radius:12px;">
 <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0">
 <tr><td class="px" style="padding:36px 40px 8px 40px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;">
 <p style="margin:0 0 6px 0;font-size:13px;line-height:18px;color:#5B6472;">Nutrición · Portal del paciente</p>
 <h1 class="h1" style="margin:0 0 18px 0;font-size:24px;line-height:30px;font-weight:700;color:#0B1220;">${nombreProfesional} te dio acceso a su portal de pacientes</h1>
 <p style="margin:0 0 14px 0;font-size:16px;line-height:24px;color:#1F2937;">Hola, ${nombre}:</p>
-<p style="margin:0 0 28px 0;font-size:16px;line-height:24px;color:#1F2937;">${nombreProfesional} te sumó a su portal de pacientes en KLIA. Como ya tenés una cuenta con este mismo email, no tenés que crear otra: ingresá con tu contraseña de siempre.</p>
+<p style="margin:0 0 28px 0;font-size:16px;line-height:24px;color:#1F2937;">${nombreProfesional} te sumó a su portal de pacientes en Klia. Como ya tenés una cuenta con este mismo email, no tenés que crear otra: ingresá con tu contraseña de siempre.</p>
 </td></tr>
 <tr><td align="center" class="px" style="padding:0 40px 28px 40px;">
 <table role="presentation" border="0" cellspacing="0" cellpadding="0" align="center">
@@ -217,7 +217,7 @@ a:hover{color:#16389F}
 </td></tr>
 </table>
 </td></tr>
-<tr><td style="padding:20px 8px 0 8px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:12px;line-height:18px;color:#5B6472;">Recibiste este mail porque ${nombreProfesional} te registró como paciente en KLIA. Si no la conocés, podés ignorar este mensaje.</td></tr>
+<tr><td style="padding:20px 8px 0 8px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:12px;line-height:18px;color:#5B6472;">Recibiste este mail porque ${nombreProfesional} te registró como paciente en Klia. Si no la conocés, podés ignorar este mensaje.</td></tr>
 </table>
 <!--[if mso]></td></tr></table><![endif]-->
 </td></tr>

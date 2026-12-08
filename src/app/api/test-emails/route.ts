@@ -22,7 +22,7 @@ async function send(asunto: string, html: string) {
     method: 'POST',
     headers: { 'accept': 'application/json', 'api-key': apiKey, 'content-type': 'application/json' },
     body: JSON.stringify({
-      sender: { name: 'KLIA', email: 'hola@klia.com.ar' },
+      sender: { name: 'Klia', email: 'hola@klia.com.ar' },
       to: [{ email: 'norberto@dibrand.co', name: 'Norberto' }],
       subject: asunto,
       htmlContent: html,
@@ -37,15 +37,15 @@ export async function GET() {
   const n = 'Norberto'
   const templates = [
     { asunto: '[TEST 1/10] Confirmá tu cuenta', html: emailConfirmacionCuenta(n, 'https://app.klia.com.ar') },
-    { asunto: '[TEST 2/10] Bienvenido a KLIA', html: emailBienvenida(n, 21) },
-    { asunto: '[TEST 3/10] Llevás una semana en KLIA', html: emailTrialDia7(n) },
+    { asunto: '[TEST 2/10] Bienvenido a Klia', html: emailBienvenida(n, 21) },
+    { asunto: '[TEST 3/10] Llevás una semana en Klia', html: emailTrialDia7(n) },
     { asunto: '[TEST 4/10] Te quedan 7 días de prueba', html: emailTrialDia14(n) },
     { asunto: '[TEST 5/10] Te quedan 3 días de prueba', html: emailTrialPorVencer(n, 3) },
     { asunto: '[TEST 6/10] Mañana vence tu prueba', html: emailTrialDia20(n) },
     { asunto: '[TEST 7/10] Tu cuenta está pausada', html: emailCuentaBloqueada(n) },
     { asunto: '[TEST 8/10] Pago confirmado', html: emailPagoExitoso(n, 'Profesional', 'mensual', 28000, '15 de junio de 2026') },
     { asunto: '[TEST 9/10] No pudimos procesar tu pago', html: emailPagoFallido(n, 'Profesional') },
-    { asunto: '[TEST 10/10] ¿Necesitás una mano con KLIA?', html: emailInactividadTrial(n) },
+    { asunto: '[TEST 10/10] ¿Necesitás una mano con Klia?', html: emailInactividadTrial(n) },
   ]
 
   const results = []

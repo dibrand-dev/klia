@@ -97,7 +97,7 @@ export async function POST(req: NextRequest) {
     await enviarEmail({
       destinatario: email.trim(),
       nombreDestinatario: nombre.trim(),
-      asunto: 'Definí tu contraseña en KLIA',
+      asunto: 'Definí tu contraseña en Klia',
       htmlContent: emailRecuperacionContrasena(nombre.trim(), linkData.properties.action_link),
     })
   } catch (emailError) {

@@ -37,7 +37,7 @@ export async function avisarDatosFacturacion(
       await deps.enviarEmail({
         destinatario: reclamado.email,
         nombreDestinatario: reclamado.nombre ?? reclamado.email,
-        asunto: 'Completá tus datos de facturación en KLIA',
+        asunto: 'Completá tus datos de facturación en Klia',
         htmlContent: emailDatosFacturacion({ nombre: reclamado.nombre ?? reclamado.email }),
       })
     } catch (err) {

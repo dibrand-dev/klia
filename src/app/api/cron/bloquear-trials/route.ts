@@ -67,7 +67,7 @@ export async function GET(req: NextRequest) {
     .eq('estado_cuenta', 'trial')
     .gte('trial_fin', w14.start.toISOString())
     .lte('trial_fin', w14.end.toISOString())
-  await sendWarnings(u14, emailTrialDia7, 'Llevás una semana en KLIA', 'trial_d7')
+  await sendWarnings(u14, emailTrialDia7, 'Llevás una semana en Klia', 'trial_d7')
   results.d14 = u14?.length ?? 0
 
   // 7 days remaining (day 14 of trial) → "Te quedan 7 días de prueba"
@@ -76,7 +76,7 @@ export async function GET(req: NextRequest) {
     .eq('estado_cuenta', 'trial')
     .gte('trial_fin', w7.start.toISOString())
     .lte('trial_fin', w7.end.toISOString())
-  await sendWarnings(u7, emailTrialDia14, 'Te quedan 7 días de prueba — KLIA', 'trial_d14')
+  await sendWarnings(u7, emailTrialDia14, 'Te quedan 7 días de prueba — Klia', 'trial_d14')
   results.d7 = u7?.length ?? 0
 
   // 3 days remaining (day 18 of trial) → "Te quedan 3 días de prueba"
@@ -85,7 +85,7 @@ export async function GET(req: NextRequest) {
     .eq('estado_cuenta', 'trial')
     .gte('trial_fin', w3.start.toISOString())
     .lte('trial_fin', w3.end.toISOString())
-  await sendWarnings(u3, (n) => emailTrialPorVencer(n, 3), 'Te quedan 3 días de prueba — KLIA', 'trial_d3')
+  await sendWarnings(u3, (n) => emailTrialPorVencer(n, 3), 'Te quedan 3 días de prueba — Klia', 'trial_d3')
   results.d3 = u3?.length ?? 0
 
   // 1 day remaining (day 20 of trial) → "Mañana vence tu prueba"
@@ -94,7 +94,7 @@ export async function GET(req: NextRequest) {
     .eq('estado_cuenta', 'trial')
     .gte('trial_fin', w1.start.toISOString())
     .lte('trial_fin', w1.end.toISOString())
-  await sendWarnings(u1, emailTrialDia20, 'Mañana vence tu prueba — KLIA', 'trial_d1')
+  await sendWarnings(u1, emailTrialDia20, 'Mañana vence tu prueba — Klia', 'trial_d1')
   results.d1 = u1?.length ?? 0
 
   // Block expired trials + notify (dedup via email_bloqueada_enviado)
@@ -112,7 +112,7 @@ export async function GET(req: NextRequest) {
   for (const p of bloqueados ?? []) {
     if (!p.email || p.email_bloqueada_enviado) continue
     try {
-      const asunto = 'Tu cuenta de KLIA fue suspendida'
+      const asunto = 'Tu cuenta de Klia fue suspendida'
       const { messageId } = await enviarEmail({
         destinatario: p.email,
         nombreDestinatario: p.nombre ?? p.email,

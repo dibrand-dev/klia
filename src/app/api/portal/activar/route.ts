@@ -81,7 +81,7 @@ export async function POST() {
       await enviarEmailPaciente({
         destinatario: user.email,
         nombreDestinatario: nombrePaciente || user.email,
-        asunto: 'Tu cuenta de KLIA está lista',
+        asunto: 'Tu cuenta de Klia está lista',
         htmlContent: emailCuentaActivada(nombreProfesional, nombrePaciente),
         profesional: { nombre: nombreProfesional, apellido: '', email: profile?.email ?? null },
       })

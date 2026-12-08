@@ -32,6 +32,7 @@ Super Admin panel: https://app.klia.com.ar/ops/login
 - Emails always sent via Brevo, never via Supabase default templates
 - Pixel-perfect implementation of designs — never invent UI decisions
 - CSS design system uses CSS variables (--ink, --surface, --border, etc.) not Tailwind for custom components
+- La marca se escribe Klia (no KLIA) en todo texto visible.
 
 ## Flujo de deploy
 

@@ -43,7 +43,7 @@ export async function POST(req: NextRequest) {
     await enviarEmail({
       destinatario: email,
       nombreDestinatario: nombre,
-      asunto: 'Recuperá tu contraseña en KLIA',
+      asunto: 'Recuperá tu contraseña en Klia',
       htmlContent: emailRecuperacionContrasena(nombre, resetUrl),
     }).catch(() => {})
 

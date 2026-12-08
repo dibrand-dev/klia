@@ -53,7 +53,7 @@ async function enviarEmailConfirmacionTurno(
   const tipoPropio = turno.tipo_turno_rel as { nombre: string } | { nombre: string }[] | null
   const nombreTipoPropio = Array.isArray(tipoPropio) ? tipoPropio[0]?.nombre : tipoPropio?.nombre
   const tipoLabel = nombreTipoPropio ?? (turno.notas?.includes('Entrevista') ? 'Entrevista inicial' : 'Sesión')
-  const asunto = `Reserva confirmada con ${profile.nombre} ${profile.apellido} — KLIA`
+  const asunto = `Reserva confirmada con ${profile.nombre} ${profile.apellido} — Klia`
 
   // Botón "Agregar a Google Calendar" del mail — mismo generador que usa la
   // pantalla de confirmación (StepConfirmacion), pero con datos propios: sin

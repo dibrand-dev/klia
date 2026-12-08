@@ -107,7 +107,7 @@ export async function POST(req: NextRequest) {
       enviarEmail({
         destinatario: profile.email,
         nombreDestinatario: profile.nombre ?? profile.email,
-        asunto: 'Tu cuenta de KLIA fue dada de baja',
+        asunto: 'Tu cuenta de Klia fue dada de baja',
         htmlContent: emailCuentaEliminada(profile.nombre ?? profile.email),
       }).catch(() => {})
     }

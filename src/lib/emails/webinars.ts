@@ -54,7 +54,7 @@ function base(tituloPagina: string, eyebrow: string, contenido: string): string 
     <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="600" style="max-width:600px;width:100%;">
       <tbody><tr><td align="center" style="padding:8px 0 20px 0;">
         <a href="https://app.klia.com.ar" target="_blank" style="text-decoration:none;">
-          <img src="https://app.klia.com.ar/logo-email.png" width="160" height="80" alt="KLIA" class="wb-logo" style="display:block;border:0;outline:none;text-decoration:none;" />
+          <img src="https://app.klia.com.ar/logo-email.png" width="160" height="80" alt="Klia" class="wb-logo" style="display:block;border:0;outline:none;text-decoration:none;" />
         </a>
       </td></tr></tbody>
     </table>
@@ -75,9 +75,9 @@ function base(tituloPagina: string, eyebrow: string, contenido: string): string 
       </td></tr>
 
       <tr><td class="wb-pad" style="padding:20px 40px 32px 40px;">
-        <p style="margin:0;font-family:Arial,Helvetica,sans-serif;font-size:13px;font-weight:700;color:#0B1428;">El equipo de KLIA</p>
+        <p style="margin:0;font-family:Arial,Helvetica,sans-serif;font-size:13px;font-weight:700;color:#0B1428;">El equipo de Klia</p>
         <p style="margin:6px 0 0;font-family:Arial,Helvetica,sans-serif;font-size:11px;color:#adb5c0;">
-          Recibís este mail porque te inscribiste a un webinar gratuito de KLIA.
+          Recibís este mail porque te inscribiste a un webinar gratuito de Klia.
         </p>
       </td></tr>
 
@@ -196,9 +196,9 @@ export function emailPostEventoWebinar(p: WebinarPostEventoParams): string {
   const contenido = `
     <h1 class="wb-h1" style="margin:0 0 4px;font-family:Arial,Helvetica,sans-serif;font-size:21px;font-weight:700;color:#0B1428;letter-spacing:-0.01em;">¡Gracias por participar, ${nombre}!</h1>
     <p style="margin:12px 0 0;font-family:Arial,Helvetica,sans-serif;font-size:14.5px;line-height:1.65;color:#444651;">
-      Esperamos que "${titulo}" te haya servido. Si querés seguir ordenando tu consultorio con todo lo que vimos, te invitamos a probar KLIA gratis durante 21 días, sin tarjeta.
+      Esperamos que "${titulo}" te haya servido. Si querés seguir ordenando tu consultorio con todo lo que vimos, te invitamos a probar Klia gratis durante 21 días, sin tarjeta.
     </p>
-    ${boton('Probá KLIA 21 días gratis', ctaUrl)}
+    ${boton('Probá Klia 21 días gratis', ctaUrl)}
   `
   return base(`Gracias por participar — ${p.titulo}`, 'Gracias por venir', contenido)
 }

@@ -25,7 +25,7 @@ export async function GET(req: NextRequest) {
   for (const p of inactivos ?? []) {
     if (!p.email) continue
     try {
-      const asunto = '¿Necesitás una mano con KLIA?'
+      const asunto = '¿Necesitás una mano con Klia?'
       const { messageId } = await enviarEmail({
         destinatario: p.email,
         nombreDestinatario: p.nombre ?? p.email,

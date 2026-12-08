@@ -279,7 +279,7 @@ export async function POST(req: NextRequest) {
           enviarEmail({
             destinatario: profile.email,
             nombreDestinatario: profile.nombre ?? profile.email,
-            asunto: '¡Pago recibido! Tu suscripción a KLIA está activa',
+            asunto: '¡Pago recibido! Tu suscripción a Klia está activa',
             htmlContent: emailPagoExitoso(
               profile.nombre ?? profile.email,
               sub.plan ?? 'Premium',
@@ -313,7 +313,7 @@ export async function POST(req: NextRequest) {
           enviarEmail({
             destinatario: profile.email,
             nombreDestinatario: profile.nombre ?? profile.email,
-            asunto: 'Problema con tu pago en KLIA',
+            asunto: 'Problema con tu pago en Klia',
             htmlContent: emailPagoFallido(profile.nombre ?? profile.email, sub.plan ?? 'Premium'),
           }).catch(() => {})
         }
@@ -344,7 +344,7 @@ export async function POST(req: NextRequest) {
           enviarEmail({
             destinatario: profile.email,
             nombreDestinatario: profile.nombre ?? profile.email,
-            asunto: 'Tu suscripción a KLIA fue cancelada',
+            asunto: 'Tu suscripción a Klia fue cancelada',
             htmlContent: emailSuscripcionCancelada(profile.nombre ?? profile.email, fechaAcceso),
           }).catch(() => {})
         }

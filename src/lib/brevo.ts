@@ -8,7 +8,7 @@ const client = new BrevoClient({
 })
 
 export const REMITENTE = {
-  name: 'KLIA',
+  name: 'Klia',
   email: 'hola@klia.com.ar',
 }
 
@@ -60,7 +60,7 @@ export async function enviarEmailPaciente({
   }
 
   const result = await client.transactionalEmails.sendTransacEmail({
-    sender: { name: `${nombreCompleto} (vía KLIA)`, email: REMITENTE.email },
+    sender: { name: nombreCompleto, email: REMITENTE.email },
     to: [{ email: destinatario, name: nombreDestinatario }],
     subject: asunto,
     htmlContent,

@@ -23,7 +23,7 @@ export async function POST(req: NextRequest) {
     await enviarEmail({
       destinatario: email,
       nombreDestinatario: nombre,
-      asunto: 'Confirmá tu cuenta en KLIA',
+      asunto: 'Confirmá tu cuenta en Klia',
       htmlContent: emailConfirmacionCuenta(nombre, confirmationUrl),
     })
 
