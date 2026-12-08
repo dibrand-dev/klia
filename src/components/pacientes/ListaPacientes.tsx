@@ -11,6 +11,7 @@ import { createClient } from '@/lib/supabase/client'
 import type { Paciente } from '@/types/database'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import InactivarPacienteSlide from '@/components/pacientes/InactivarPacienteSlide'
+import UnificarFichasSlide from '@/components/pacientes/UnificarFichasSlide'
 import { useEffectiveTerapeutaId } from '@/lib/auth/useEffectiveTerapeutaId'
 import { estadoAutorizacion } from '@/lib/pacientes/estadoAutorizacion'
 import './directorio.css'
@@ -112,6 +113,11 @@ export default function ListaPacientes({
   const [busqueda, setBusqueda] = useState('')
   const [resultadosBusqueda, setResultadosBusqueda] = useState<PacienteListado[] | null>(null)
   const [buscando, setBuscando] = useState(false)
+  // Un único slide de "Unificar fichas" para todas las cards (no uno por card).
+  // unificarPaciente no se resetea a null al cerrar — mismo patrón que
+  // PacienteHeader, el SlideOver se mantiene montado y solo togglea `open`.
+  const [unificarPaciente, setUnificarPaciente] = useState<{ id: string; nombre: string; apellido: string } | null>(null)
+  const [unificarAbierto, setUnificarAbierto] = useState(false)
 
   useEffect(() => {
     const texto = busqueda.trim()
@@ -202,6 +208,20 @@ export default function ListaPacientes({
       if (estadoActual === 'activo') return prev.filter((p) => p.id !== id)
       return prev.map((p) => (p.id === id ? { ...p, activo: false } : p))
     })
+  }
+
+  // Mismo criterio KL1-T80: resultadosBusqueda es un snapshot cliente que
+  // router.refresh() no toca. La ficha absorbida deja de existir — si estaba
+  // en los resultados de la búsqueda en vivo, se saca a mano.
+  function handleUnificado(_quedaId: string, absorbidaId: string) {
+    setUnificarAbierto(false)
+    setResultadosBusqueda((prev) => (prev ? prev.filter((p) => p.id !== absorbidaId) : prev))
+    router.refresh()
+  }
+
+  function abrirUnificar(paciente: { id: string; nombre: string; apellido: string }) {
+    setUnificarPaciente(paciente)
+    setUnificarAbierto(true)
   }
 
   function pushParams(estado: string, ultimaCita: string) {
@@ -399,6 +419,7 @@ export default function ListaPacientes({
                 paciente={paciente}
                 onEliminado={handlePacienteEliminado}
                 onInactivado={handlePacienteInactivado}
+                onUnificar={abrirUnificar}
               />
             ))}
           </div>
@@ -412,6 +433,16 @@ export default function ListaPacientes({
             />
           )}
         </>
+      )}
+
+      {unificarPaciente && (
+        <UnificarFichasSlide
+          open={unificarAbierto}
+          onClose={() => setUnificarAbierto(false)}
+          paciente={unificarPaciente}
+          origen="listado"
+          onDone={handleUnificado}
+        />
       )}
     </div>
   )
@@ -466,11 +497,12 @@ function Paginador({
 }
 
 function PacienteCard({
-  paciente, onEliminado, onInactivado,
+  paciente, onEliminado, onInactivado, onUnificar,
 }: {
   paciente: PacienteListado
   onEliminado: (id: string) => void
   onInactivado: (id: string) => void
+  onUnificar: (paciente: { id: string; nombre: string; apellido: string }) => void
 }) {
   const router = useRouter()
   const { esColaborador } = useEffectiveTerapeutaId()
@@ -551,6 +583,12 @@ function PacienteCard({
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}><path d="M12 20h9" /><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>
                 Editar
               </button>
+              {!esColaborador && (
+                <button onClick={(e) => { e.stopPropagation(); setMenuOpen(false); onUnificar({ id: paciente.id, nombre: paciente.nombre, apellido: paciente.apellido }) }}>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}><circle cx="6" cy="5.5" r="2.5" /><circle cx="6" cy="18.5" r="2.5" /><circle cx="18" cy="14" r="2.5" /><path d="M6 8v8M8.2 6.4C13 7 18 8 18 11.5" /></svg>
+                  Unificar fichas
+                </button>
+              )}
               {paciente.activo && !esColaborador && (
                 <button onClick={(e) => { e.stopPropagation(); setMenuOpen(false); setInactivarOpen(true) }}>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}><rect x="3" y="4" width="18" height="5" rx="1" /><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9" /><path d="M10 13h4" /></svg>
