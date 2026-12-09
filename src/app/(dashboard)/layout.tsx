@@ -5,6 +5,7 @@ import dynamic from 'next/dynamic'
 import { getModulosConfig } from '@/lib/modulos'
 import { getEffectiveTerapeutaIdServer } from '@/lib/auth/getEffectiveTerapeutaId'
 import { obtenerDatosAgendaTurno } from '@/lib/agenda/datosAgendaTurno'
+import ChatSoporte from '@/components/soporte/ChatSoporte'
 import type { Database } from '@/types/database'
 
 function serviceClient() {
@@ -84,6 +85,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
           initialEspecialidad={profile.especialidad}
         />
       )}
+      <ChatSoporte />
     </>
   )
 }
