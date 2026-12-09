@@ -502,14 +502,10 @@ Todo módulo que trate datos personales de pacientes o profesionales debe:
 - **Seguridad**: RLS habilitado en todas las tablas de Supabase que contengan datos personales. Ninguna tabla con datos sensibles accesible sin autenticación.
 
 ## Ultimos cambios
-_Actualizado el 2026-12-06_
+_Actualizado el 2026-12-09_
 
 ```
-3e63453 fix: unificar etiqueta de paciente inactivo
-b149473 fix: baja de paciente solo en la transición y oculta a colaboradoras
-1eb1280 feat: marcar paciente como inactivo desde el menú de acciones
-49b6098 feat: botón de Google Calendar en el mail de confirmación de reserva
-05e2f80 fix: enviar confirmación de reserva al email ingresado
-18d671e fix: evitar pacientes duplicados y fichas mezcladas en la reserva pública
-9acc5c1 docs: CLAUDE.md - commits del dia 2026-12-05
+3bc6880 feat: unificar fichas desde el menú de la tarjeta de pacientes
+e416a4d fix: remitente de pacientes sin "vía KLIA" y marca escrita como Klia en mails
+83914c2 fix: las respuestas de pacientes llegan al profesional y no a hola@klia.com.ar
 ```
