@@ -21,3 +21,23 @@ export function osdeError(req: NextRequest, status: StatusOsde, message: string)
     { status }
   )
 }
+
+// Errores FHIR — distintos de osdeError (que es la forma propia del resto
+// de la API OSDE): 400/404 de un endpoint FHIR se devuelven como
+// OperationOutcome, nunca con la forma timestamp/error/path de arriba.
+export function operationOutcome(status: 400 | 404, code: 'invalid' | 'not-found', text: string) {
+  return NextResponse.json(
+    {
+      resourceType: 'OperationOutcome',
+      id: String(status),
+      issue: [
+        {
+          severity: 'error',
+          code,
+          details: { text },
+        },
+      ],
+    },
+    { status }
+  )
+}

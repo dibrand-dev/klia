@@ -1184,6 +1184,111 @@ export type Database = {
         }
         Relationships: []
       }
+      osde_profesionales: {
+        Row: {
+          profesional_id: string
+          habilitado: boolean
+          cuit: string
+          prefijo: string
+          duracion_min: number
+          dias_publicacion: number
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          profesional_id: string
+          habilitado?: boolean
+          cuit: string
+          prefijo: string
+          duracion_min: number
+          dias_publicacion?: number
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          profesional_id?: string
+          habilitado?: boolean
+          cuit?: string
+          prefijo?: string
+          duracion_min?: number
+          dias_publicacion?: number
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      osde_sucursales: {
+        Row: {
+          sucursal_id: string
+          profesional_id: string
+          habilitado: boolean
+          telefono: string | null
+          email: string | null
+          codigo_postal: string | null
+          ciudad: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          sucursal_id: string
+          profesional_id: string
+          habilitado?: boolean
+          telefono?: string | null
+          email?: string | null
+          codigo_postal?: string | null
+          ciudad?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          sucursal_id?: string
+          profesional_id?: string
+          habilitado?: boolean
+          telefono?: string | null
+          email?: string | null
+          codigo_postal?: string | null
+          ciudad?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      osde_profesional_especialidades: {
+        Row: {
+          profesional_id: string
+          codigo_osde: number
+        }
+        Insert: {
+          profesional_id: string
+          codigo_osde: number
+        }
+        Update: {
+          profesional_id?: string
+          codigo_osde?: number
+        }
+        Relationships: []
+      }
+      osde_especialidades: {
+        Row: {
+          codigo_osde: number
+          nombre: string
+          snomed_code: string | null
+          activo: boolean
+        }
+        Insert: {
+          codigo_osde: number
+          nombre: string
+          snomed_code?: string | null
+          activo?: boolean
+        }
+        Update: {
+          codigo_osde?: number
+          nombre?: string
+          snomed_code?: string | null
+          activo?: boolean
+        }
+        Relationships: []
+      }
       osde_refresh_tokens: {
         Row: {
           id: string
