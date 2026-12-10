@@ -23,3 +23,20 @@ export function resolverBaseUrl(request: NextRequest | Request): string {
   const origin = new URL(request.url).origin
   return DOMINIOS_PERMITIDOS.includes(origin) ? origin : FALLBACK
 }
+
+// Base URL para el link público de reservas (/p/<slug>) — a diferencia de
+// resolverBaseUrl() (pensada para redirectTo de auth, con una lista cerrada
+// de dominios y solo server-side), esta necesita funcionar tanto en server
+// (mails, sin request) como en cliente (Ajustes, para copiar/mostrar el
+// link): NEXT_PUBLIC_APP_URL si está definida, sino window.location.origin
+// en el cliente, sino el fallback de producción.
+export function resolverBaseUrlReservas(): string {
+  const envUrl = process.env.NEXT_PUBLIC_APP_URL
+  if (envUrl) return envUrl.replace(/\/$/, '')
+  if (typeof window !== 'undefined') return window.location.origin
+  return FALLBACK
+}
+
+export function construirLinkReservaPublica(slug: string): string {
+  return `${resolverBaseUrlReservas()}/p/${slug}`
+}

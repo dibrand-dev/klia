@@ -4,6 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { whatsappDb, enviarTexto, normalizarTelefonoAR } from '@/lib/whatsapp'
 import { aplicarAccionTurno } from '@/lib/turnos-accion'
 import { inicioMesActualAR } from '@/lib/tz'
+import { construirLinkReservaPublica } from '@/lib/urls'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -141,8 +142,7 @@ async function obtenerLinkReserva(db: SupabaseClient, terapeutaId: string): Prom
     }
     if (!data?.booking_slug || !data.booking_activo) return null
 
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'https://app.klia.com.ar'
-    return `${appUrl}/p/${data.booking_slug}`
+    return construirLinkReservaPublica(data.booking_slug)
   } catch (e) {
     console.error('[whatsapp/webhook] Error al buscar booking_slug:', e)
     return null

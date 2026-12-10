@@ -1,3 +1,5 @@
+import { construirLinkReservaPublica } from '@/lib/urls'
+
 function baseTemplate(contenido: string, titulo?: string): string {
   return `<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
 <html xmlns="http://www.w3.org/1999/xhtml" lang="es">
@@ -604,7 +606,7 @@ export function emailTurnoTransferenciaVencido(params: {
   fecha: string
   bookingSlug: string | null
 }): string {
-  const reservarUrl = params.bookingSlug ? `https://app.klia.com.ar/p/${params.bookingSlug}` : null
+  const reservarUrl = params.bookingSlug ? construirLinkReservaPublica(params.bookingSlug) : null
   return baseTemplate(`
     ${icon('⏰', '#FEF3C7')}
     ${h1('Tu reserva venció')}

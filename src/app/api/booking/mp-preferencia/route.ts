@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { serviceClient } from '@/lib/supabase/service'
 import { normalizarEmail, elegirPacienteExistente, buscarCandidatosDedupe, type CandidatoDedupe } from '@/lib/pacientes/duplicados'
 import { excedeLimitePacientes } from '@/lib/limite-pacientes'
+import { construirLinkReservaPublica } from '@/lib/urls'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -107,9 +108,9 @@ export async function POST(req: NextRequest) {
       }],
       payer: { email: reserva.email },
       back_urls: {
-        success: `${appUrl}/p/${profile.booking_slug}?status=success&hash=${hash}`,
-        failure: `${appUrl}/p/${profile.booking_slug}?status=failure&hash=${hash}`,
-        pending: `${appUrl}/p/${profile.booking_slug}?status=pending&hash=${hash}`,
+        success: `${construirLinkReservaPublica(profile.booking_slug)}?status=success&hash=${hash}`,
+        failure: `${construirLinkReservaPublica(profile.booking_slug)}?status=failure&hash=${hash}`,
+        pending: `${construirLinkReservaPublica(profile.booking_slug)}?status=pending&hash=${hash}`,
       },
       auto_return: 'approved',
       notification_url: `${appUrl}/api/pagos/webhook?hash=${hash}`,

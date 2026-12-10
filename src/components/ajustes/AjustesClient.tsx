@@ -17,6 +17,7 @@ import TiposTurnoSection from '@/components/tipos-turno/TiposTurnoSection'
 import MatriculasSection from '@/components/ajustes/MatriculasSection'
 import FechaNacimientoInput from '@/components/ui/FechaNacimientoInput'
 import { contarTiposDisponibles } from '@/lib/booking/contar-tipos-disponibles'
+import { construirLinkReservaPublica } from '@/lib/urls'
 import { ESPECIALIDADES } from '@/lib/especialidades'
 import { PAISES, PAISES_PROVINCIAS } from '@/lib/geografica'
 import { normalizarCuit, validarCuit, formatearCuit } from '@/lib/facturacion/cuit'
@@ -1709,12 +1710,12 @@ export default function AjustesClient({ profile, obrasSociales, suscripcion, goo
                 <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--muted-2)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 8 }}>Tu link público</div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                   <code style={{ flex: 1, fontSize: 13, color: 'var(--ink)', fontFamily: 'monospace', wordBreak: 'break-all' }}>
-                    app.klia.com.ar/p/{bookingSlug}
+                    {construirLinkReservaPublica(bookingSlug).replace(/^https?:\/\//, '')}
                   </code>
                   <button
                     type="button"
                     onClick={() => {
-                      navigator.clipboard.writeText(`https://app.klia.com.ar/p/${bookingSlug}`)
+                      navigator.clipboard.writeText(construirLinkReservaPublica(bookingSlug))
                       setBookingCopied(true)
                       setTimeout(() => setBookingCopied(false), 2000)
                     }}
