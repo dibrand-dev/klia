@@ -51,20 +51,22 @@ export default function ChatSoporte() {
   const contextoRef = useRef<ContextoUsuario | null>(null)
   const pathnameRef = useRef(pathname)
   pathnameRef.current = pathname
+  // Última sección efectivamente mandada — solo para el gate del efecto de
+  // ruta de más abajo (dos rutas distintas, ej. dos fichas de paciente,
+  // pueden caer en la misma sección). 'klia-chat-ready' y la carga del
+  // perfil propio siempre mandan, sin pasar por este gate.
+  const ultimaSeccionRef = useRef<string | null>(null)
 
   function enviarContexto() {
     const win = iframeRef.current?.contentWindow
     const contexto = contextoRef.current
     if (!win || !contexto) return
+    const seccion = seccionDeRuta(pathnameRef.current ?? '')
     win.postMessage(
-      {
-        type: 'klia-chat-context',
-        nombre: contexto.nombre,
-        email: contexto.email,
-        seccion: seccionDeRuta(pathnameRef.current ?? ''),
-      },
+      { type: 'klia-chat-context', nombre: contexto.nombre, email: contexto.email, seccion },
       CHAT_ORIGIN
     )
+    ultimaSeccionRef.current = seccion
   }
 
   // Nombre y email del usuario autenticado (si es colaboradora, los suyos
@@ -88,11 +90,14 @@ export default function ChatSoporte() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // En cada cambio de ruta — si el widget todavía no mandó 'klia-chat-ready'
-  // el postMessage simplemente no tiene quién lo escuche todavía del otro
-  // lado; se vuelve a mandar en el próximo cambio de ruta o apenas llegue el
-  // 'ready' (ver listener de abajo).
+  // En cada cambio de SECCIÓN (no de ruta cruda — dos rutas distintas
+  // pueden mapear a la misma sección, ej. dos fichas de paciente). Si el
+  // widget todavía no mandó 'klia-chat-ready', el postMessage simplemente no
+  // tiene quién lo escuche del otro lado todavía; como enviarContexto() solo
+  // actualiza ultimaSeccionRef cuando de verdad encuentra el iframe/contexto
+  // listos, el próximo cambio de sección (o el propio 'ready') lo reintenta.
   useEffect(() => {
+    if (seccionDeRuta(pathname ?? '') === ultimaSeccionRef.current) return
     enviarContexto()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname])
