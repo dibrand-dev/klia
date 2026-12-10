@@ -130,7 +130,7 @@ export default function ChatSoporte() {
         'fixed z-[54] border-0 bg-transparent transition-[width,height,inset] duration-200',
         abierto
           ? 'inset-0 w-screen h-screen sm:inset-auto sm:bottom-5 sm:right-5 sm:w-[380px] sm:h-[640px] sm:max-h-[calc(100vh-40px)]'
-          : 'bottom-5 right-5 w-[72px] h-[72px]'
+          : 'bottom-0 right-0 w-[75px] h-[75px]'
       )}
     />
   )
