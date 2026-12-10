@@ -142,7 +142,7 @@ async function procesar(profesionalId: string, ahora: Date): Promise<ResultadoGe
   let nuevos = 0
   let reactivados = 0
 
-  for (const [clave, s] of calculadosPorClave) {
+  for (const [clave, s] of Array.from(calculadosPorClave.entries())) {
     const existente = porClave.get(clave)
     if (existente?.estado === 'ocupado') continue // nunca se toca
 
@@ -162,7 +162,7 @@ async function procesar(profesionalId: string, ahora: Date): Promise<ResultadoGe
   }
 
   const idsRetirar: number[] = []
-  for (const [clave, existente] of porClave) {
+  for (const [clave, existente] of Array.from(porClave.entries())) {
     if (existente.estado !== 'libre') continue // nunca 'ocupado'; 'retirado' ya está retirado
     if (!calculadosPorClave.has(clave)) idsRetirar.push(existente.id)
   }
