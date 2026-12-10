@@ -1184,6 +1184,33 @@ export type Database = {
         }
         Relationships: []
       }
+      osde_refresh_tokens: {
+        Row: {
+          id: string
+          token_hash: string
+          usuario: string
+          expires_at: string
+          revoked_at: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          token_hash: string
+          usuario: string
+          expires_at: string
+          revoked_at?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          token_hash?: string
+          usuario?: string
+          expires_at?: string
+          revoked_at?: string | null
+          created_at?: string
+        }
+        Relationships: []
+      }
       planes: {
         Row: {
           id: string
