@@ -1,19 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
-import { parseISO, addMinutes, format } from 'date-fns'
-import { fromZonedTime, toZonedTime } from 'date-fns-tz'
-import { getFeriados, getFeriadosProvinciales, esFeriado } from '@/lib/feriados'
+import { format } from 'date-fns'
+import { toZonedTime } from 'date-fns-tz'
 import { ARGENTINA_TZ } from '@/lib/timezone'
-import { getAuthenticatedClient, obtenerEventosGoogle } from '@/lib/google-calendar'
 import { resolverTipoReserva } from '@/lib/booking/resolver-tipo'
+import { calcularSlotsLibres, GoogleAvailabilityError } from '@/lib/booking/slots'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
-
-// Lanzada cuando no se pudo verificar el Google Calendar del profesional (token
-// vencido, error de red, etc.) — el booking público no debe mostrar horarios
-// como libres sin haber podido chequearlos contra el calendario real.
-class GoogleAvailabilityError extends Error {}
 
 function serviceClient() {
   return createClient(
@@ -24,8 +18,6 @@ function serviceClient() {
 }
 
 function pad(n: number) { return String(n).padStart(2, '0') }
-function timeToMin(t: string) { const [h, m] = t.split(':').map(Number); return h * 60 + m }
-function minToTime(m: number) { return `${pad(Math.floor(m / 60))}:${pad(m % 60)}` }
 
 async function getAvailableSlots(
   slug: string,
@@ -65,165 +57,15 @@ async function getAvailableSlots(
   const tipoResuelto = await resolverTipoReserva(db, profile, tipo, tipoTurnoId, sedeValidada?.id ?? null)
   if ('error' in tipoResuelto) return tipoResuelto
 
-  type HorarioDiaViejo = { activo: boolean; inicio: number; fin: number }
-  type FranjaHoraria = { inicio: number; fin: number }
-  type HorarioDia = { activo: boolean; franjas?: FranjaHoraria[] } | HorarioDiaViejo
-
-  let franjas: FranjaHoraria[]
-
-  if (sedeValidada) {
-    // dia_semana en horarios_sucursal: 0=Lunes...6=Domingo (mismo orden que el
-    // resto de la feature de Sedes) — distinto del DIAS_KEY legacy de abajo.
-    const diaSemanaSede = (new Date(fecha + 'T12:00:00').getDay() + 6) % 7
-    const { data: bloques } = await db
-      .from('horarios_sucursal')
-      .select('hora_inicio, hora_fin')
-      .eq('sucursal_id', sedeValidada.id)
-      .eq('dia_semana', diaSemanaSede)
-
-    if (!bloques || bloques.length === 0) return []
-
-    franjas = bloques.map(b => {
-      const [hi, mi] = b.hora_inicio.split(':').map(Number)
-      const [hf, mf] = b.hora_fin.split(':').map(Number)
-      return { inicio: hi + mi / 60, fin: hf + mf / 60 }
-    })
-  } else {
-    // ── Comportamiento legacy exacto — sin cambios ──
-    const DIAS_KEY = ['domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado']
-    const diaNombre = DIAS_KEY[new Date(fecha + 'T12:00:00').getDay()]
-    const horariosDia = (profile.horarios_por_dia as Record<string, HorarioDia> | null)?.[diaNombre]
-    if (horariosDia && !horariosDia.activo) return []
-
-    const horarioDiaRaw = horariosDia as Record<string, unknown> | undefined
-    if (horarioDiaRaw && Array.isArray(horarioDiaRaw.franjas)) {
-      franjas = horarioDiaRaw.franjas as FranjaHoraria[]
-    } else if (horarioDiaRaw) {
-      franjas = [{ inicio: (horarioDiaRaw.inicio as number) ?? profile.agenda_hora_inicio ?? 9, fin: (horarioDiaRaw.fin as number) ?? profile.agenda_hora_fin ?? 20 }]
-    } else {
-      franjas = [{ inicio: profile.agenda_hora_inicio ?? 9, fin: profile.agenda_hora_fin ?? 20 }]
-    }
-  }
-
-  // Block holidays if configured
-  if (profile.feriados_nacionales || profile.feriados_provinciales) {
-    const anio = new Date(fecha).getFullYear()
-    const [nacionales, provinciales] = await Promise.all([
-      profile.feriados_nacionales ? getFeriados(anio) : Promise.resolve([]),
-      profile.feriados_provinciales && profile.provincia
-        ? getFeriadosProvinciales(anio, profile.provincia)
-        : Promise.resolve([]),
-    ])
-    const todosFeriados = [...nacionales, ...provinciales]
-    const fechaObj = new Date(fecha + 'T12:00:00')
-    if (esFeriado(fechaObj, todosFeriados)) return []
-  }
-
-  const duracion: number = tipoResuelto.duracion
-  const buffer: number = profile.booking_tiempo_entre ?? 10
-  const anticipacion: number = profile.booking_anticipacion_minutos ?? 60
-
-  // Generate all possible slots across all franjas
-  const allSlotsMin: number[] = []
-  for (const franja of franjas) {
-    let cur = franja.inicio * 60
-    const endMin = franja.fin * 60
-    while (cur + duracion <= endMin) {
-      allSlotsMin.push(cur)
-      cur += duracion + buffer
-    }
-  }
-  const allSlots: string[] = allSlotsMin.map(minToTime)
-
-  // Filter past slots (if today) — hora Argentina, no la del servidor (UTC)
-  const nowMin = (() => {
-    const now = toZonedTime(new Date(), ARGENTINA_TZ)
-    const todayStr = format(now, 'yyyy-MM-dd')
-    if (todayStr !== fecha) return -1
-    return now.getHours() * 60 + now.getMinutes() + anticipacion
-  })()
-
-  const futureSlots = nowMin >= 0
-    ? allSlots.filter(s => timeToMin(s) > nowMin)
-    : allSlots
-
-  if (futureSlots.length === 0) return []
-
-  // Get occupied turnos for this day (límites del día en hora Argentina, convertidos a UTC)
-  const dayStart = fromZonedTime(`${fecha}T00:00:00`, ARGENTINA_TZ).toISOString()
-  const dayEnd = fromZonedTime(`${fecha}T23:59:59`, ARGENTINA_TZ).toISOString()
-
-  const [{ data: turnos }, { data: entrevistas }] = await Promise.all([
-    db.from('turnos')
-      .select('fecha_hora, duracion_min')
-      .eq('terapeuta_id', profile.id)
-      .gte('fecha_hora', dayStart)
-      .lte('fecha_hora', dayEnd)
-      .not('estado', 'in', '("cancelado")'),
-    db.from('entrevistas')
-      .select('hora, duracion')
-      .eq('terapeuta_id', profile.id)
-      .eq('fecha', fecha)
-      .not('estado', 'in', '("cancelada")'),
-  ])
-
-  // Build occupied intervals [startMin, endMin]
-  const occupied: Array<[number, number]> = []
-
-  for (const t of turnos ?? []) {
-    const d = toZonedTime(parseISO(t.fecha_hora), ARGENTINA_TZ)
-    const slotStart = d.getHours() * 60 + d.getMinutes()
-    occupied.push([slotStart, slotStart + (t.duracion_min ?? duracion)])
-  }
-  for (const e of entrevistas ?? []) {
-    const slotStart = timeToMin(e.hora)
-    occupied.push([slotStart, slotStart + (e.duracion ?? 30)])
-  }
-
-  // Chequear también el Google Calendar real del profesional (si tiene la
-  // integración activa) — un turno bloqueado a mano en Google, fuera de KLIA,
-  // debe bloquear igual el link público.
-  const { data: googleTokens } = await db
-    .from('google_calendar_tokens')
-    .select('*')
-    .eq('terapeuta_id', profile.id)
-    .eq('sync_enabled', true)
-    .maybeSingle()
-
-  if (googleTokens) {
-    try {
-      const calendarClient = await getAuthenticatedClient(googleTokens, profile.id)
-      const { eventosConHora, eventosDiaCompleto } = await obtenerEventosGoogle(
-        calendarClient,
-        new Date(dayStart),
-        new Date(dayEnd),
-        googleTokens.calendar_id || 'primary',
-      )
-
-      // Un evento de todo el día (vacaciones, congreso, etc.) bloquea el día completo.
-      if (eventosDiaCompleto.length > 0) return []
-
-      for (const ev of eventosConHora) {
-        const inicioLocal = toZonedTime(ev.inicio, ARGENTINA_TZ)
-        const finLocal = toZonedTime(ev.fin, ARGENTINA_TZ)
-        const oStart = inicioLocal.getHours() * 60 + inicioLocal.getMinutes()
-        const oEnd = finLocal.getHours() * 60 + finLocal.getMinutes()
-        occupied.push([oStart, oEnd])
-      }
-    } catch (err) {
-      console.error('[booking/disponibilidad] Error verificando Google Calendar:', err)
-      throw new GoogleAvailabilityError('No pudimos verificar la disponibilidad en este momento. Intentá nuevamente en unos minutos.')
-    }
-  }
-
-  // Filter out overlapping slots
-  const available = futureSlots.filter(slotTime => {
-    const sStart = timeToMin(slotTime)
-    const sEnd = sStart + duracion
-    return !occupied.some(([oStart, oEnd]) => sStart < oEnd && sEnd > oStart)
+  const slots = await calcularSlotsLibres({
+    profile,
+    sede: sedeValidada,
+    fecha,
+    duracionMin: tipoResuelto.duracion,
   })
 
-  return available
+  // Mismo formato de respuesta de siempre: array de "HH:mm" en hora ART.
+  return slots.map((s) => format(toZonedTime(s.inicio, ARGENTINA_TZ), 'HH:mm'))
 }
 
 export async function GET(request: NextRequest) {
