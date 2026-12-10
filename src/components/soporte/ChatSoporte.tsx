@@ -1,15 +1,8 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { usePathname } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
-import { cn } from '@/lib/utils'
-
-// El widget (Zoho SalesIQ) vive aislado en el sitio de la landing, nunca
-// cargado dentro de esta app — este componente solo lo embebe por iframe
-// cross-origin y le pasa contexto explícito por postMessage.
-const CHAT_ORIGIN = 'https://www.klia.com.ar'
-const CHAT_SRC = `${CHAT_ORIGIN}/chat-soporte`
 
 // Ruta → etiqueta de sección fija. Nunca se manda el pathname, el título,
 // la query ni ningún dato de paciente — solo esta etiqueta. Ruta sin match
@@ -43,30 +36,54 @@ function seccionDeRuta(pathname: string): string {
 
 type ContextoUsuario = { nombre: string; email: string }
 
+// Módulo, no por instancia — mismo patrón que src/lib/zoho-salesiq.ts: un
+// solo hook de `ready` para todo el árbol, nunca uno por componente.
+let readyHookInstalado = false
+
+// Pasa el contexto del visitante al widget de Zoho SalesIQ. Nunca el
+// pathname, el título, la query ni ningún dato de paciente — solo la
+// etiqueta fija de SECCIONES.
 export default function ChatSoporte() {
   const pathname = usePathname()
-  const iframeRef = useRef<HTMLIFrameElement>(null)
-  const [abierto, setAbierto] = useState(false)
-
   const contextoRef = useRef<ContextoUsuario | null>(null)
   const pathnameRef = useRef(pathname)
   pathnameRef.current = pathname
-  // Última sección efectivamente mandada — solo para el gate del efecto de
-  // ruta de más abajo (dos rutas distintas, ej. dos fichas de paciente,
-  // pueden caer en la misma sección). 'klia-chat-ready' y la carga del
-  // perfil propio siempre mandan, sin pasar por este gate.
   const ultimaSeccionRef = useRef<string | null>(null)
 
-  function enviarContexto() {
-    const win = iframeRef.current?.contentWindow
+  function aplicarContexto() {
+    if (typeof window === 'undefined') return
+    const visitor = window.$zoho?.salesiq?.visitor
     const contexto = contextoRef.current
-    if (!win || !contexto) return
+    if (!visitor || !contexto) return
     const seccion = seccionDeRuta(pathnameRef.current ?? '')
-    win.postMessage(
-      { type: 'klia-chat-context', nombre: contexto.nombre, email: contexto.email, seccion },
-      CHAT_ORIGIN
-    )
-    ultimaSeccionRef.current = seccion
+    if (contexto.nombre) visitor.name(contexto.nombre)
+    if (contexto.email) visitor.email(contexto.email)
+    visitor.info({ 'Sección': seccion })
+    if (seccion !== ultimaSeccionRef.current) {
+      visitor.customaction(`Sección: ${seccion}`)
+      ultimaSeccionRef.current = seccion
+    }
+  }
+
+  // Encadena el `ready` previo sin pisarlo (ej. el stub no-op del propio
+  // layout, o un hook instalado por otra parte de la app) — mismo patrón
+  // que instalarReadyHook() en zoho-salesiq.ts. Si Zoho ya cargó (floatbutton
+  // ya existe), el `ready` real ya se disparó en el pasado y no va a volver
+  // a llamarse — en ese caso se aplica directo, sin esperarlo.
+  function instalarReadyHook() {
+    if (readyHookInstalado || typeof window === 'undefined') return
+    readyHookInstalado = true
+
+    window.$zoho = window.$zoho ?? {}
+    window.$zoho.salesiq = window.$zoho.salesiq ?? {}
+
+    const readyPrevio = window.$zoho.salesiq.ready
+    window.$zoho.salesiq.ready = () => {
+      readyPrevio?.()
+      aplicarContexto()
+    }
+
+    if (window.$zoho.salesiq.floatbutton) aplicarContexto()
   }
 
   // Nombre y email del usuario autenticado (si es colaboradora, los suyos
@@ -84,54 +101,21 @@ export default function ChatSoporte() {
         nombre: perfil ? `${perfil.nombre} ${perfil.apellido}`.trim() : '',
         email: user.email ?? '',
       }
-      enviarContexto()
+      instalarReadyHook()
+      aplicarContexto()
     })
     return () => { cancelado = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   // En cada cambio de SECCIÓN (no de ruta cruda — dos rutas distintas
-  // pueden mapear a la misma sección, ej. dos fichas de paciente). Si el
-  // widget todavía no mandó 'klia-chat-ready', el postMessage simplemente no
-  // tiene quién lo escuche del otro lado todavía; como enviarContexto() solo
-  // actualiza ultimaSeccionRef cuando de verdad encuentra el iframe/contexto
-  // listos, el próximo cambio de sección (o el propio 'ready') lo reintenta.
+  // pueden mapear a la misma sección, ej. dos fichas de paciente).
   useEffect(() => {
     if (seccionDeRuta(pathname ?? '') === ultimaSeccionRef.current) return
-    enviarContexto()
+    instalarReadyHook()
+    aplicarContexto()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname])
 
-  useEffect(() => {
-    function onMessage(event: MessageEvent) {
-      if (event.origin !== CHAT_ORIGIN) return
-      const data = event.data
-      if (!data || typeof data !== 'object') return
-      if (data.type === 'klia-chat-ready') {
-        enviarContexto()
-      } else if (data.type === 'klia-chat' && typeof data.open === 'boolean') {
-        setAbierto(data.open)
-      }
-    }
-    window.addEventListener('message', onMessage)
-    return () => window.removeEventListener('message', onMessage)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  return (
-    <iframe
-      ref={iframeRef}
-      src={CHAT_SRC}
-      title="Chat de soporte"
-      className={cn(
-        // z-[54]: debajo del backdrop de SlideOver (z-[55]) y de
-        // ConfirmDialog (z-[65]) — nunca tapa un panel ni un confirm que se
-        // abra por encima.
-        'fixed z-[54] border-0 bg-transparent transition-[width,height,inset] duration-200',
-        abierto
-          ? 'inset-0 w-screen h-screen sm:inset-auto sm:bottom-5 sm:right-5 sm:w-[380px] sm:h-[640px] sm:max-h-[calc(100vh-40px)]'
-          : 'bottom-0 right-0 w-[75px] h-[75px]'
-      )}
-    />
-  )
+  return null
 }
