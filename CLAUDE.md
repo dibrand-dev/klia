@@ -502,10 +502,13 @@ Todo módulo que trate datos personales de pacientes o profesionales debe:
 - **Seguridad**: RLS habilitado en todas las tablas de Supabase que contengan datos personales. Ninguna tabla con datos sensibles accesible sin autenticación.
 
 ## Ultimos cambios
-_Actualizado el 2026-12-09_
+_Actualizado el 2026-12-10_
 
 ```
-3bc6880 feat: unificar fichas desde el menú de la tarjeta de pacientes
-e416a4d fix: remitente de pacientes sin "vía KLIA" y marca escrita como Klia en mails
-83914c2 fix: las respuestas de pacientes llegan al profesional y no a hola@klia.com.ar
+54f75b0 fix: evitar que monto_bruto null tire el insert de pagos_suscripcion
+cbd5848 fix: restaurar widget original de chat de soporte
+3ead890 fix: posición de la burbuja de chat como el widget original
+2f6029e feat: chat de soporte aislado para profesionales
+5496923 feat: chat de soporte aislado en iframe
+289baba fix: quitar widget Zoho SalesIQ por privacidad de datos de pacientes
 ```
