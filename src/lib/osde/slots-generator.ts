@@ -2,6 +2,7 @@ import { addDays, format } from 'date-fns'
 import { fromZonedTime, toZonedTime } from 'date-fns-tz'
 import { ARGENTINA_TZ } from '@/lib/timezone'
 import { serviceClient } from '@/lib/supabase/service'
+import { getOsdeConfig } from '@/lib/osde/config'
 import {
   calcularSlotsLibres,
   obtenerEventosOcupados,
@@ -57,8 +58,8 @@ async function procesar(profesionalId: string, ahora: Date): Promise<ResultadoGe
 
   if (!osdeProfesional) return vacio
 
-  // Sedes a publicar: osde_sucursales habilitadas, join con sucursales
-  // activas. Una sede presencial sin dirección no se publica; la online sí.
+  // Sedes candidatas: osde_sucursales habilitadas. El filtro real (activo,
+  // dirección, VR según el flag) se aplica más abajo, sobre `sucursales`.
   const { data: osdeSucursales } = await db
     .from('osde_sucursales')
     .select('sucursal_id')
@@ -67,6 +68,8 @@ async function procesar(profesionalId: string, ahora: Date): Promise<ResultadoGe
 
   if (!osdeSucursales || osdeSucursales.length === 0) return vacio
 
+  const { vrHabilitado } = await getOsdeConfig()
+
   const sucursalIds = osdeSucursales.map((s) => s.sucursal_id)
   const { data: sucursalesRows } = await db
     .from('sucursales')
@@ -74,11 +77,16 @@ async function procesar(profesionalId: string, ahora: Date): Promise<ResultadoGe
     .in('id', sucursalIds)
     .eq('activo', true)
 
+  // VR (online) detrás de osde_vr_habilitado — acordado con OSDE como fuera
+  // de alcance por ahora. En false (default), nunca se generan slots para
+  // sedes online; cualquier slot VR 'libre' que ya exista deja de aparecer
+  // en slotsCalculados y la reconciliación de más abajo lo retira solo
+  // (nunca toca 'ocupado'). Por eso NO hay un early-return acá si `sedes`
+  // queda vacío: hace falta seguir hasta la reconciliación para que ese
+  // retiro pase, incluso si el profesional solo tenía sedes VR.
   const sedes: SedePublicable[] = (sucursalesRows ?? [])
-    .filter((s) => s.es_online || !!s.direccion)
+    .filter((s) => (vrHabilitado ? (s.es_online || !!s.direccion) : (!s.es_online && !!s.direccion)))
     .map((s) => ({ sucursalId: s.id, modalidad: s.es_online ? 'VR' : 'AMB' }))
-
-  if (sedes.length === 0) return vacio
 
   const { data: profileRow } = await db
     .from('profiles')

@@ -82,8 +82,10 @@ export async function GET(req: NextRequest) {
       return conNoStore(osdeError(req, 500, 'Error interno'))
     }
 
+    const { vrHabilitado, providerCodigo } = await getOsdeConfig()
+
     // Sedes a publicar: osde_sucursales habilitadas, join con sucursales
-    // activas. Una sede presencial sin dirección no se publica; la online sí.
+    // activas. Una sede presencial sin dirección no se publica.
     const { data: osdeSucursales } = await supabase
       .from('osde_sucursales')
       .select('sucursal_id, telefono, email, codigo_postal, ciudad')
@@ -117,7 +119,11 @@ export async function GET(req: NextRequest) {
           ciudad: osde?.ciudad ?? null,
         }
       })
-      .filter((s) => s.es_online || !!s.direccion)
+      // VR (online) detrás de osde_vr_habilitado — acordado con OSDE como
+      // fuera de alcance por ahora. En false (default), solo se publican
+      // sedes presenciales con dirección; en true, vuelve al criterio
+      // original (online siempre entra, presencial solo con dirección).
+      .filter((s) => (vrHabilitado ? (s.es_online || !!s.direccion) : (!s.es_online && !!s.direccion)))
 
     if (sedes.length === 0) {
       return conNoStore(operationOutcome(404, 'not-found', MENSAJE_SIN_CONSULTORIOS))
@@ -142,7 +148,6 @@ export async function GET(req: NextRequest) {
       return conNoStore(operationOutcome(404, 'not-found', MENSAJE_SIN_CONSULTORIOS))
     }
 
-    const { providerCodigo } = await getOsdeConfig()
     const apellidoNombre = `${profile.apellido}, ${profile.nombre}`
 
     const practitionerRole = {
@@ -153,9 +158,15 @@ export async function GET(req: NextRequest) {
         reference: `#${s.id}`,
         display: s.es_online ? 'Videoconsulta (online)' : (s.direccion as string),
       })),
+      // TODO(display SNOMED): osde_especialidades no tiene una columna de
+      // "display" en inglés (el término estándar SNOMED, ej. "Nutritionist")
+      // — nombre es el nombre interno en español ("NUTRICIÓN"). Hasta que
+      // se agregue esa columna, coding.display y el texto siguen usando
+      // nombre; el prefijo de text sí usa snomed_code cuando existe, como
+      // pide el formato acordado.
       specialty: especialidades.map((e) => ({
         ...(e.snomed_code ? { coding: [{ system: 'http://snomed.info/sct', code: e.snomed_code, display: e.nombre }] } : {}),
-        text: `${e.codigo_osde} - ${e.nombre}`,
+        text: e.snomed_code ? `${e.snomed_code} - ${e.nombre}` : `${e.codigo_osde} - ${e.nombre}`,
       })),
       contained: [
         {
