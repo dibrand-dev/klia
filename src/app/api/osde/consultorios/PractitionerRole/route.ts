@@ -3,6 +3,7 @@ import { requireOsdeAuth } from '@/lib/osde/guard'
 import { osdeError, operationOutcome } from '@/lib/osde/errors'
 import { getOsdeConfig } from '@/lib/osde/config'
 import { serviceClient } from '@/lib/supabase/service'
+import { apellidoNombre, buildTelecom } from '@/lib/osde/fhir-helpers'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -23,13 +24,6 @@ type SedeMerge = {
   email: string | null
   codigo_postal: string | null
   ciudad: string | null
-}
-
-function buildTelecom(sede: SedeMerge): { system: string; value: string }[] | undefined {
-  const telecom: { system: string; value: string }[] = []
-  if (sede.telefono) telecom.push({ system: 'phone', value: sede.telefono })
-  if (sede.email) telecom.push({ system: 'email', value: sede.email })
-  return telecom.length > 0 ? telecom : undefined
 }
 
 function buildAddress(sede: SedeMerge, provincia: string | null): Record<string, unknown> {
@@ -148,11 +142,11 @@ export async function GET(req: NextRequest) {
       return conNoStore(operationOutcome(404, 'not-found', MENSAJE_SIN_CONSULTORIOS))
     }
 
-    const apellidoNombre = `${profile.apellido}, ${profile.nombre}`
+    const nombreCompleto = apellidoNombre(profile.apellido, profile.nombre)
 
     const practitionerRole = {
       resourceType: 'PractitionerRole',
-      practitioner: { reference: '#prestador', display: apellidoNombre },
+      practitioner: { reference: '#prestador', display: nombreCompleto },
       organization: { reference: '#empresa', display: providerCodigo },
       location: sedes.map((s) => ({
         reference: `#${s.id}`,
@@ -173,7 +167,7 @@ export async function GET(req: NextRequest) {
           resourceType: 'Practitioner',
           id: 'prestador',
           identifier: [{ system: 'http://www.afip.gob.ar/cuit', value: osdeProfesional.cuit }],
-          name: [{ text: apellidoNombre, prefix: [osdeProfesional.prefijo] }],
+          name: [{ text: nombreCompleto, prefix: [osdeProfesional.prefijo] }],
         },
         {
           resourceType: 'Organization',

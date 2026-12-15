@@ -27,7 +27,7 @@ function serviceClient() {
 // diverjan. `.not(col,'eq',valor)` en vez de `.not(col,'in','("valor")')`:
 // un único valor a excluir no necesita el parseo de listas entre comillas
 // de PostgREST — menos superficie para un bug de sintaxis.
-const ESTADO_TURNO_CANCELADO = 'cancelado'
+export const ESTADO_TURNO_CANCELADO = 'cancelado'
 const ESTADO_ENTREVISTA_CANCELADA = 'cancelada'
 
 function pad(n: number) { return String(n).padStart(2, '0') }
