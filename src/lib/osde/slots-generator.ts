@@ -39,6 +39,21 @@ export type ResultadoGeneracion = {
 
 type SedePublicable = { sucursalId: string; modalidad: 'AMB' | 'VR' }
 
+// Única forma de armar la clave de reconciliación (sucursal_id + inicio).
+// PostgREST devuelve una columna timestamptz como string con offset (ej.
+// "2026-12-15T12:00:00+00:00"), que NO es igual, carácter a carácter, a
+// `Date.toISOString()` (ej. "2026-12-15T12:00:00.000Z") aunque representen
+// el mismo instante. Comparar las claves tal cual venían (una ya-string de
+// la fila existente, la otra recién pasada por toISOString() del lado
+// calculado) hacía que NINGUNA fila existente matcheara con su slot
+// calculado — insertando y retirando de más en cada corrida. Siempre pasar
+// `inicio` por `new Date(...).toISOString()` antes de armar la clave, de
+// los dos lados, para no volver a divergir.
+export function claveSlot(sucursalId: string, inicio: string | Date): string {
+  const iso = inicio instanceof Date ? inicio.toISOString() : new Date(inicio).toISOString()
+  return `${sucursalId}|${iso}`
+}
+
 const LOTE = 500
 // Umbral del guard de seguridad: si la reconciliación retiraría más de esta
 // proporción de los slots 'libre' actuales del profesional, se desconfía
@@ -188,8 +203,8 @@ async function procesar(profesionalId: string, ahora: Date, dryRun: boolean): Pr
 
   if (errorExistentes) throw new Error('No se pudo leer los slots existentes del profesional')
 
-  const porClave = new Map((existentes ?? []).map((e) => [`${e.sucursal_id}|${e.inicio}`, e]))
-  const calculadosPorClave = new Map(slotsCalculados.map((s) => [`${s.sucursalId}|${s.inicio.toISOString()}`, s]))
+  const porClave = new Map((existentes ?? []).map((e) => [claveSlot(e.sucursal_id, e.inicio), e]))
+  const calculadosPorClave = new Map(slotsCalculados.map((s) => [claveSlot(s.sucursalId, s.inicio), s]))
 
   const filasUpsert: Array<{ profesional_id: string; sucursal_id: string; inicio: string; fin: string; modalidad: string; estado: string }> = []
   let nuevos = 0
