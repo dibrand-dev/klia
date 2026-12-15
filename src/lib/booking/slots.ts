@@ -20,6 +20,16 @@ function serviceClient() {
   )
 }
 
+// Único valor que hace que un turno/entrevista NO bloquee un slot. Fuente
+// única de verdad para "turno/entrevista bloqueante" — usada en los 4
+// lugares de este archivo que consultan ocupación (precargada o por día),
+// para que el generador de slots OSDE y el link público de reservas nunca
+// diverjan. `.not(col,'eq',valor)` en vez de `.not(col,'in','("valor")')`:
+// un único valor a excluir no necesita el parseo de listas entre comillas
+// de PostgREST — menos superficie para un bug de sintaxis.
+const ESTADO_TURNO_CANCELADO = 'cancelado'
+const ESTADO_ENTREVISTA_CANCELADA = 'cancelada'
+
 function pad(n: number) { return String(n).padStart(2, '0') }
 function timeToMin(t: string) { const [h, m] = t.split(':').map(Number); return h * 60 + m }
 function minToTime(m: number) { return `${pad(Math.floor(m / 60))}:${pad(m % 60)}` }
@@ -71,13 +81,14 @@ export async function obtenerEventosOcupados(
 ): Promise<EventosOcupadosGoogle> {
   const db = serviceClient()
 
-  const { data: googleTokens } = await db
+  const { data: googleTokens, error: errorTokens } = await db
     .from('google_calendar_tokens')
     .select('*')
     .eq('terapeuta_id', profileId)
     .eq('sync_enabled', true)
     .maybeSingle()
 
+  if (errorTokens) throw new Error('No se pudo leer la conexión de Google Calendar')
   if (!googleTokens) return { eventosConHora: [], diasCompletos: new Set() }
 
   const calendarClient = await getAuthenticatedClient(googleTokens, profileId)
@@ -130,20 +141,24 @@ export async function precargarOcupacion(
   const desdeFecha = format(toZonedTime(desde, ARGENTINA_TZ), 'yyyy-MM-dd')
   const hastaFecha = format(toZonedTime(hasta, ARGENTINA_TZ), 'yyyy-MM-dd')
 
-  const [{ data: turnos }, { data: entrevistas }] = await Promise.all([
+  const [{ data: turnos, error: errorTurnos }, { data: entrevistas, error: errorEntrevistas }] = await Promise.all([
     db.from('turnos')
       .select('fecha_hora, duracion_min')
       .eq('terapeuta_id', profesionalId)
       .gte('fecha_hora', desde.toISOString())
       .lte('fecha_hora', hasta.toISOString())
-      .not('estado', 'in', '("cancelado")'),
+      .not('estado', 'eq', ESTADO_TURNO_CANCELADO),
     db.from('entrevistas')
       .select('fecha, hora, duracion')
       .eq('terapeuta_id', profesionalId)
       .gte('fecha', desdeFecha)
       .lte('fecha', hastaFecha)
-      .not('estado', 'in', '("cancelada")'),
+      .not('estado', 'eq', ESTADO_ENTREVISTA_CANCELADA),
   ])
+
+  if (errorTurnos || errorEntrevistas) {
+    throw new Error('No se pudo leer la ocupación (turnos/entrevistas) del profesional')
+  }
 
   return { turnos: turnos ?? [], entrevistas: entrevistas ?? [] }
 }
@@ -175,12 +190,13 @@ export async function calcularSlotsLibres(params: {
   if (sede) {
     // dia_semana en horarios_sucursal: 0=Lunes...6=Domingo.
     const diaSemanaSede = (new Date(fecha + 'T12:00:00').getDay() + 6) % 7
-    const { data: bloques } = await db
+    const { data: bloques, error: errorBloques } = await db
       .from('horarios_sucursal')
       .select('hora_inicio, hora_fin')
       .eq('sucursal_id', sede.id)
       .eq('dia_semana', diaSemanaSede)
 
+    if (errorBloques) throw new Error('No se pudo leer los horarios de la sede')
     if (!bloques || bloques.length === 0) return []
 
     franjas = bloques.map((b) => {
@@ -255,19 +271,22 @@ export async function calcularSlotsLibres(params: {
     )
     entrevistasDelDia = params.ocupacionPrecargada.entrevistas.filter((e) => e.fecha === fecha)
   } else {
-    const [{ data: turnos }, { data: entrevistas }] = await Promise.all([
+    const [{ data: turnos, error: errorTurnos }, { data: entrevistas, error: errorEntrevistas }] = await Promise.all([
       db.from('turnos')
         .select('fecha_hora, duracion_min')
         .eq('terapeuta_id', profile.id)
         .gte('fecha_hora', dayStart.toISOString())
         .lte('fecha_hora', dayEnd.toISOString())
-        .not('estado', 'in', '("cancelado")'),
+        .not('estado', 'eq', ESTADO_TURNO_CANCELADO),
       db.from('entrevistas')
         .select('hora, duracion')
         .eq('terapeuta_id', profile.id)
         .eq('fecha', fecha)
-        .not('estado', 'in', '("cancelada")'),
+        .not('estado', 'eq', ESTADO_ENTREVISTA_CANCELADA),
     ])
+    if (errorTurnos || errorEntrevistas) {
+      throw new Error('No se pudo leer la ocupación (turnos/entrevistas) del día')
+    }
     turnosDelDia = turnos ?? []
     entrevistasDelDia = entrevistas ?? []
   }
