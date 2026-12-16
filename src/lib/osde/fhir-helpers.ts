@@ -30,3 +30,42 @@ export function isoArtConMs(fecha: Date): string {
 export function isoArtSinMs(fecha: Date): string {
   return format(toZonedTime(fecha, ARGENTINA_TZ), "yyyy-MM-dd'T'HH:mm:ss") + '-03:00'
 }
+
+// Contained Practitioner/Location compartidos entre disponibilidades e
+// insertarturno — mismo shape "prestador directo" en los dos endpoints.
+
+export type DatosPractitionerContained = {
+  cuit: string
+  nombreCompleto: string
+  prefijo: string
+  email?: string | null
+}
+
+export function buildPractitionerContained(d: DatosPractitionerContained): Record<string, unknown> {
+  const telecom = buildTelecom({ email: d.email })
+  return {
+    resourceType: 'Practitioner',
+    id: 'prestador',
+    identifier: [{ system: 'http://www.afip.gob.ar/cuit', value: d.cuit }],
+    name: [{ text: d.nombreCompleto, prefix: [d.prefijo] }],
+    ...(telecom ? { telecom } : {}),
+  }
+}
+
+export type DatosLocationContained = {
+  sucursalId: string
+  telefono?: string | null
+  email?: string | null
+  direccionCompleta: string | null
+}
+
+export function buildLocationContained(d: DatosLocationContained): Record<string, unknown> {
+  const telecom = buildTelecom({ telefono: d.telefono, email: d.email })
+  return {
+    resourceType: 'Location',
+    id: 'consultorio',
+    identifier: [{ system: 'http://osde.com.ar/consultorio', value: d.sucursalId }],
+    ...(telecom ? { telecom } : {}),
+    address: { text: d.direccionCompleta ?? '' },
+  }
+}

@@ -8,7 +8,8 @@ import { osdeError, operationOutcome } from '@/lib/osde/errors'
 import { getOsdeConfig } from '@/lib/osde/config'
 import { serviceClient } from '@/lib/supabase/service'
 import { ESTADO_TURNO_CANCELADO } from '@/lib/booking/slots'
-import { apellidoNombre, buildTelecom, isoArtConMs, isoArtSinMs } from '@/lib/osde/fhir-helpers'
+import { apellidoNombre, buildPractitionerContained, buildLocationContained, isoArtConMs, isoArtSinMs } from '@/lib/osde/fhir-helpers'
+import { matchSpecialty, type EspecialidadDelProfesional } from '@/lib/osde/especialidades'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -139,37 +140,6 @@ function parseEntry(urlStr: string): ParseResultado {
 }
 
 // --------------------------------------------------------------------
-// Matching de specialty: código OSDE (hasta 4 dígitos) o SNOMED (7+)
-// --------------------------------------------------------------------
-
-type EspecialidadDelProfesional = { codigoOsde: number; nombre: string; snomedCode: string | null }
-
-function matchSpecialty(
-  valor: string,
-  especialidadesDelProfesional: EspecialidadDelProfesional[],
-): { nombre: string } | null {
-  if (!/^\d+$/.test(valor)) return null
-
-  if (valor.length <= 4) {
-    const codigo = Number(valor)
-    const match = especialidadesDelProfesional.find((e) => e.codigoOsde === codigo)
-    return match ? { nombre: match.nombre } : null
-  }
-
-  if (valor.length >= 7) {
-    // Varios códigos OSDE del profesional pueden compartir el mismo SNOMED —
-    // alcanza con que cualquiera matchee. Se toma el primero (orden estable
-    // por codigoOsde ascendente, ver fetch).
-    const match = especialidadesDelProfesional.find((e) => e.snomedCode === valor)
-    return match ? { nombre: match.nombre } : null
-  }
-
-  // 5-6 dígitos: ni formato OSDE (<=4) ni SNOMED (7+) — la spec no define
-  // este rango, se trata como "no coincide" en vez de inventar una regla.
-  return null
-}
-
-// --------------------------------------------------------------------
 // Ocupación en vivo: un turno vigente pisa un slot
 // --------------------------------------------------------------------
 
@@ -244,24 +214,9 @@ function buildAppointmentEntry(d: DatosParaAppointment) {
           text: slot.modalidad,
         }
 
-  const telecomPrestador = buildTelecom({ email: d.emailProfesional })
-  const telecomSede = buildTelecom({ telefono: d.telefonoSede, email: d.emailSede })
-
   const contained: Record<string, unknown>[] = [
-    {
-      resourceType: 'Practitioner',
-      id: 'prestador',
-      identifier: [{ system: 'http://www.afip.gob.ar/cuit', value: d.cuit }],
-      name: [{ text: d.nombreCompleto, prefix: [d.prefijo] }],
-      ...(telecomPrestador ? { telecom: telecomPrestador } : {}),
-    },
-    {
-      resourceType: 'Location',
-      id: 'consultorio',
-      identifier: [{ system: 'http://osde.com.ar/consultorio', value: d.sucursalId }],
-      ...(telecomSede ? { telecom: telecomSede } : {}),
-      address: { text: d.direccionCompleta ?? '' },
-    },
+    buildPractitionerContained({ cuit: d.cuit, nombreCompleto: d.nombreCompleto, prefijo: d.prefijo, email: d.emailProfesional }),
+    buildLocationContained({ sucursalId: d.sucursalId, telefono: d.telefonoSede, email: d.emailSede, direccionCompleta: d.direccionCompleta }),
   ]
 
   const extension: Record<string, unknown>[] = [
