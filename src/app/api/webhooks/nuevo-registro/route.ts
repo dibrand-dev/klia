@@ -48,6 +48,7 @@ export async function POST(req: NextRequest) {
         title: 'Nuevo registro en KLIA',
         message: lineas.join('\n'),
         priority: '0',
+        sound: 'cashregister',
       }),
     })
 
