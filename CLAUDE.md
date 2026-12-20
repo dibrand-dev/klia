@@ -502,8 +502,8 @@ Todo módulo que trate datos personales de pacientes o profesionales debe:
 - **Seguridad**: RLS habilitado en todas las tablas de Supabase que contengan datos personales. Ninguna tabla con datos sensibles accesible sin autenticación.
 
 ## Ultimos cambios
-_Actualizado el 2026-12-13_
+_Actualizado el 2026-12-19_
 
 ```
-5598358 docs: CLAUDE.md - commits del dia 2026-12-12
+d97c92c fix: sonido explicito en notificacion Pushover de nuevo registro
 ```
