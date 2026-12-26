@@ -6,6 +6,11 @@ import {
   mapSexo,
   parseSlotId,
   parseAppointmentBody,
+  tipoDocumentoDesdeKlia,
+  generoDesdeSexo,
+  parseCancelarTurnoBody,
+  reconstruirPatientParseado,
+  SYSTEM_CANCELACION,
 } from './insertarturno-parse'
 
 test('mapTipoDocumento mapea los 5 tipos OSDE', () => {
@@ -260,4 +265,93 @@ test('parseAppointmentBody: resourceType distinto de Appointment → error', () 
   body.resourceType = 'Patient'
   const r = parseAppointmentBody(body)
   assert.equal(r.ok, false)
+})
+
+test('tipoDocumentoDesdeKlia es la inversa de mapTipoDocumento para los 4 tipos con equivalente', () => {
+  assert.equal(tipoDocumentoDesdeKlia('DNI'), 'dni')
+  assert.equal(tipoDocumentoDesdeKlia('LE'), 'lc-le')
+  assert.equal(tipoDocumentoDesdeKlia('CI'), 'ci')
+  assert.equal(tipoDocumentoDesdeKlia('Pasaporte'), 'pasaporte')
+  assert.equal(tipoDocumentoDesdeKlia(null), 'varios')
+  assert.equal(tipoDocumentoDesdeKlia('LC'), 'varios') // valor desconocido, nunca explota
+})
+
+test('generoDesdeSexo es la inversa de mapSexo para los 4 valores', () => {
+  assert.equal(generoDesdeSexo('M'), 'male')
+  assert.equal(generoDesdeSexo('F'), 'female')
+  assert.equal(generoDesdeSexo('O'), 'other')
+  assert.equal(generoDesdeSexo('X'), 'unknown')
+  assert.equal(generoDesdeSexo(null), 'unknown')
+})
+
+test('parseCancelarTurnoBody: body válido con cada código de cancelación', () => {
+  for (const code of ['pat-cpp', 'prov', 'oth-oerr'] as const) {
+    const r = parseCancelarTurnoBody({
+      resourceType: 'Appointment',
+      status: 'cancelled',
+      cancelationReason: { coding: [{ system: SYSTEM_CANCELACION, code }] },
+    })
+    assert.equal(r.ok, true)
+    if (r.ok) assert.equal(r.datos.motivoCancelacion, code)
+  }
+})
+
+test('parseCancelarTurnoBody: status distinto de cancelled → error', () => {
+  const r = parseCancelarTurnoBody({
+    resourceType: 'Appointment',
+    status: 'booked',
+    cancelationReason: { coding: [{ system: SYSTEM_CANCELACION, code: 'prov' }] },
+  })
+  assert.equal(r.ok, false)
+})
+
+test('parseCancelarTurnoBody: system de cancelationReason incorrecto → error', () => {
+  const r = parseCancelarTurnoBody({
+    resourceType: 'Appointment',
+    status: 'cancelled',
+    cancelationReason: { coding: [{ system: 'http://otro-system', code: 'prov' }] },
+  })
+  assert.equal(r.ok, false)
+})
+
+test('parseCancelarTurnoBody: código de cancelación fuera de los 3 válidos → error', () => {
+  const r = parseCancelarTurnoBody({
+    resourceType: 'Appointment',
+    status: 'cancelled',
+    cancelationReason: { coding: [{ system: SYSTEM_CANCELACION, code: 'otro-codigo' }] },
+  })
+  assert.equal(r.ok, false)
+})
+
+test('parseCancelarTurnoBody: sin cancelationReason → error', () => {
+  const r = parseCancelarTurnoBody({ resourceType: 'Appointment', status: 'cancelled' })
+  assert.equal(r.ok, false)
+})
+
+test('reconstruirPatientParseado: parte el nombre guardado en given por espacios y mapea tipo/sexo', () => {
+  const p = reconstruirPatientParseado(
+    {
+      nombre: 'Juana Inés',
+      apellido: 'Pérez',
+      dni: '30111222',
+      tipo_documento: 'DNI',
+      sexo: 'F',
+      fecha_nacimiento: '1990-05-20',
+      email: 'juana@example.com',
+      telefono: '1140000000',
+    },
+    '555000111',
+    '2',
+    '410',
+  )
+  assert.deepEqual(p.given, ['Juana', 'Inés'])
+  assert.equal(p.family, 'Pérez')
+  assert.equal(p.documento.tipoOsde, 'dni')
+  assert.equal(p.documento.valor, '30111222')
+  assert.equal(p.gender, 'female')
+  assert.equal(p.numeroSocio, '555000111')
+  assert.equal(p.planPrefijo, '2')
+  assert.equal(p.planNombre, '410')
+  assert.equal(p.ic, null)
+  assert.equal(p.plan, null)
 })

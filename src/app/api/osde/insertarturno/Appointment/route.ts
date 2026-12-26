@@ -5,14 +5,12 @@ import { getOsdeConfig } from '@/lib/osde/config'
 import { serviceClient } from '@/lib/supabase/service'
 import { ESTADO_TURNO_CANCELADO } from '@/lib/booking/slots'
 import { matchSpecialty, type EspecialidadDelProfesional } from '@/lib/osde/especialidades'
-import { apellidoNombre, buildPractitionerContained, buildLocationContained, isoArtConMs, isoArtSinMs } from '@/lib/osde/fhir-helpers'
+import { apellidoNombre, buildAppointmentResource } from '@/lib/osde/fhir-helpers'
 import {
   parseSlotId,
   parseAppointmentBody,
   mapTipoDocumento,
   mapSexo,
-  buildPatientContained,
-  type AppointmentParseado,
   type PatientParseado,
 } from '@/lib/osde/insertarturno-parse'
 import { normalizarDni, elegirPacienteExistente, type CandidatoDedupe, type DatosReservaDedupe } from '@/lib/pacientes/duplicados'
@@ -33,80 +31,6 @@ function badRequest400(mensaje: string): NextResponse {
 
 function businessError422(codigo: string, descripcion: string): NextResponse {
   return conNoStore(operationOutcome(422, 'invalid', `${codigo}: ${descripcion}`))
-}
-
-type SlotRow = {
-  id: number
-  profesional_id: string
-  sucursal_id: string
-  inicio: string
-  fin: string
-  modalidad: string
-  estado: string
-  created_at: string
-}
-
-// -----------------------------------------------------------------------
-// Armado del Appointment "booked" de respuesta — reusa los mismos
-// constructores de Practitioner/Location que disponibilidades y el propio
-// de Patient (insertarturno-parse.ts), nunca duplicados acá.
-// -----------------------------------------------------------------------
-
-function buildAppointmentResponse(params: {
-  slot: SlotRow
-  datos: AppointmentParseado
-  especialidadNombre: string
-  nombreCompleto: string
-  prefijo: string
-  emailProfesional: string | null
-  direccionCompleta: string | null
-  telefonoSede: string | null
-  emailSede: string | null
-  providerCodigo: string
-}): Record<string, unknown> {
-  const { slot, datos } = params
-  const inicio = new Date(slot.inicio)
-  const fin = new Date(slot.fin)
-  const minutesDuration = Math.round((fin.getTime() - inicio.getTime()) / 60000)
-
-  const contained = [
-    buildPractitionerContained({ cuit: datos.cuit, nombreCompleto: params.nombreCompleto, prefijo: params.prefijo, email: params.emailProfesional }),
-    buildLocationContained({ sucursalId: datos.sucursalId, telefono: params.telefonoSede, email: params.emailSede, direccionCompleta: params.direccionCompleta }),
-    buildPatientContained(datos.patient),
-  ]
-
-  const extension: Record<string, unknown>[] = [
-    ...(datos.plan ? [{ url: 'http://osde.com.ar/plan', valueCode: datos.plan }] : []),
-    ...(datos.planPrefijo ? [{ url: 'http://osde.com.ar/planprefijo', valueCode: datos.planPrefijo }] : []),
-    ...(datos.planNombre ? [{ url: 'http://osde.com.ar/plannombre', valueCode: datos.planNombre }] : []),
-    { url: 'http://osde.com.ar/network-reference', valueReference: { reference: `Organization/${params.providerCodigo}` } },
-  ]
-
-  const nombrePaciente = `${datos.patient.family}, ${datos.patient.given.join(' ')}`
-
-  return {
-    resourceType: 'Appointment',
-    id: String(slot.id),
-    meta: { versionId: '1', lastUpdated: isoArtConMs(new Date()) },
-    identifier: [{ value: datos.identifierOsdeUuid }],
-    contained,
-    status: 'booked',
-    specialty: [{ coding: [{ code: datos.specialtyCode ?? '', display: params.especialidadNombre }] }],
-    appointmentType: {
-      coding: [{ system: 'http://terminology.hl7.org/CodeSystem/v3-ActCode', code: 'AMB', display: 'ambulatory' }],
-      text: 'Turno Presencial',
-    },
-    start: isoArtSinMs(inicio),
-    end: isoArtSinMs(fin),
-    minutesDuration,
-    created: isoArtSinMs(new Date(slot.created_at)),
-    participant: [
-      { actor: { reference: '#prestador', display: params.nombreCompleto }, status: 'needs-action' },
-      { actor: { reference: '#consultorio', display: params.direccionCompleta ?? '' }, status: 'needs-action' },
-      { actor: { reference: '#paciente', display: nombrePaciente }, status: 'needs-action' },
-    ],
-    extension,
-  }
 }
 
 // -----------------------------------------------------------------------
@@ -345,9 +269,13 @@ export async function PUT(req: NextRequest) {
 
     const nombreCompleto = apellidoNombre(profile.apellido, profile.nombre)
     const datosParaRespuesta = {
-      slot: slot as SlotRow,
-      datos,
-      especialidadNombre: especialidadMatch.nombre,
+      slotId: slot.id,
+      inicio: slot.inicio,
+      fin: slot.fin,
+      createdAt: slot.created_at,
+      identifierOsdeUuid: datos.identifierOsdeUuid,
+      cuit: datos.cuit,
+      sucursalId: datos.sucursalId,
       nombreCompleto,
       prefijo: osdeProfesional.prefijo,
       emailProfesional: profile.email,
@@ -355,6 +283,13 @@ export async function PUT(req: NextRequest) {
       telefonoSede: osdeSucursal.telefono,
       emailSede: osdeSucursal.email,
       providerCodigo,
+      patient: datos.patient,
+      especialidad: { code: datos.specialtyCode ?? '', nombre: especialidadMatch.nombre },
+      plan: datos.plan,
+      planPrefijo: datos.planPrefijo,
+      planNombre: datos.planNombre,
+      status: 'booked' as const,
+      versionId: '1',
     }
 
     // 2. Idempotencia — mismo osde_uuid, mismo slot, no cancelado: 200 sin
@@ -370,7 +305,7 @@ export async function PUT(req: NextRequest) {
       if (osdeTurnoExistente.cancelado_at !== null || osdeTurnoExistente.slot_id !== slotId) {
         return businessError422('NO_VALIDACION', 'El identifier ya fue usado para otro turno, o ese turno está cancelado')
       }
-      return conNoStore(NextResponse.json(buildAppointmentResponse(datosParaRespuesta)))
+      return conNoStore(NextResponse.json(buildAppointmentResource(datosParaRespuesta)))
     }
 
     // 3. El slot tiene que seguir libre y en el futuro.
@@ -489,7 +424,7 @@ export async function PUT(req: NextRequest) {
     }
 
     // 10. Respuesta.
-    return conNoStore(NextResponse.json(buildAppointmentResponse(datosParaRespuesta)))
+    return conNoStore(NextResponse.json(buildAppointmentResource(datosParaRespuesta)))
   } catch {
     console.error('[osde/insertarturno] error inesperado')
     return conNoStore(osdeError(req, 500, 'Error interno'))

@@ -138,6 +138,27 @@ export function mapSexo(gender: GenderOsde): string {
   return MAPA_SEXO[gender]
 }
 
+// Inversas de los mapeos de arriba — para reconstruir el Patient contained
+// de la respuesta de cancelarturno a partir de la fila ya guardada en
+// `pacientes` (esa request no vuelve a traer los datos del paciente).
+const MAPA_TIPO_DOCUMENTO_INVERSO: Record<string, TipoDocumentoOsde> = {
+  DNI: 'dni',
+  LE: 'lc-le',
+  CI: 'ci',
+  Pasaporte: 'pasaporte',
+}
+
+export function tipoDocumentoDesdeKlia(tipoDocumento: string | null): TipoDocumentoOsde {
+  if (!tipoDocumento) return 'varios'
+  return MAPA_TIPO_DOCUMENTO_INVERSO[tipoDocumento] ?? 'varios'
+}
+
+const MAPA_SEXO_INVERSO: Record<string, GenderOsde> = { M: 'male', F: 'female', O: 'other', X: 'unknown' }
+
+export function generoDesdeSexo(sexo: string | null): GenderOsde {
+  return (sexo && MAPA_SEXO_INVERSO[sexo]) || 'unknown'
+}
+
 // -----------------------------------------------------------------------
 // _id (query param) → bigint de osde_slots
 // -----------------------------------------------------------------------
@@ -291,6 +312,78 @@ export function parseAppointmentBody(body: unknown): ResultadoParseoAppointment 
       planNombre: planNombreBody ?? patientResultado.datos.planNombre,
       plan: planBody ?? patientResultado.datos.plan,
     },
+  }
+}
+
+// -----------------------------------------------------------------------
+// Body de cancelarturno — mucho más chico que el de insertarturno: solo
+// status + cancelationReason.
+// -----------------------------------------------------------------------
+
+export const CODIGOS_CANCELACION_VALIDOS = ['pat-cpp', 'prov', 'oth-oerr'] as const
+export type CodigoCancelacion = (typeof CODIGOS_CANCELACION_VALIDOS)[number]
+export const SYSTEM_CANCELACION = 'http://terminology.hl7.org/CodeSystem/appointment-cancellation-reason'
+
+export type CancelarTurnoParseado = { motivoCancelacion: CodigoCancelacion }
+export type ResultadoParseoCancelarTurno = { ok: true; datos: CancelarTurnoParseado } | { ok: false; mensaje: string }
+
+function esCodigoCancelacionValido(v: unknown): v is CodigoCancelacion {
+  return typeof v === 'string' && (CODIGOS_CANCELACION_VALIDOS as readonly string[]).includes(v)
+}
+
+export function parseCancelarTurnoBody(body: unknown): ResultadoParseoCancelarTurno {
+  const b = asObjeto(body)
+  if (!b) return { ok: false, mensaje: 'El body no es un JSON de Appointment válido' }
+
+  if (b.resourceType !== 'Appointment') return { ok: false, mensaje: 'El body debe ser un Appointment' }
+  if (b.status !== 'cancelled') return { ok: false, mensaje: 'El Appointment.status debe ser "cancelled"' }
+
+  const cancelationReason = asObjeto(b.cancelationReason)
+  const coding = Array.isArray(cancelationReason?.coding) ? asObjeto(cancelationReason!.coding[0]) : null
+  if (!coding || coding.system !== SYSTEM_CANCELACION) {
+    return { ok: false, mensaje: `cancelationReason.coding[0].system debe ser "${SYSTEM_CANCELACION}"` }
+  }
+  if (!esCodigoCancelacionValido(coding.code)) {
+    return { ok: false, mensaje: `cancelationReason.coding[0].code debe ser uno de: ${CODIGOS_CANCELACION_VALIDOS.join(', ')}` }
+  }
+
+  return { ok: true, datos: { motivoCancelacion: coding.code } }
+}
+
+// -----------------------------------------------------------------------
+// Reconstrucción del Patient a partir de lo guardado en `pacientes` — usada
+// por cancelarturno, que no vuelve a recibir los datos del paciente en el
+// body. `ic` y el `plan` crudo nunca se persistieron en ningún lado (OSDE no
+// los necesita de vuelta para cancelar) — quedan null, por lo que
+// buildPatientContained ya los omite solo. `given` se reconstruye partiendo
+// `nombre` por espacios — es el mismo criterio con el que se armó al
+// guardarlo (join(' ')), así que es la vuelta fiel, no una invención.
+// -----------------------------------------------------------------------
+
+export function reconstruirPatientParseado(paciente: {
+  nombre: string
+  apellido: string
+  dni: string | null
+  tipo_documento: string | null
+  sexo: string | null
+  fecha_nacimiento: string | null
+  email: string | null
+  telefono: string | null
+}, numeroSocio: string, planPrefijo: string | null, planNombre: string | null): PatientParseado {
+  return {
+    ic: null,
+    numeroSocio,
+    documento: { tipoOsde: tipoDocumentoDesdeKlia(paciente.tipo_documento), valor: paciente.dni ?? '' },
+    planPrefijo,
+    planNombre,
+    plan: null,
+    family: paciente.apellido,
+    given: paciente.nombre.split(' ').filter(Boolean),
+    telecomEmail: paciente.email,
+    telecomTelefono: paciente.telefono,
+    gender: generoDesdeSexo(paciente.sexo),
+    birthDate: paciente.fecha_nacimiento ?? '',
+    contactNumeroSocio: null,
   }
 }
 
