@@ -6,6 +6,7 @@ const DEFAULT_PROVIDER_CODIGO = 'KLIA'
 const DEFAULT_VR_HABILITADO = false
 const DEFAULT_DISPONIBILIDADES_MAX_ENTRIES = 50
 const DEFAULT_DISPONIBILIDADES_MAX_DIAS = 120
+const DEFAULT_SLOT_MAX_COUNT = 200
 
 function parseEnteroPositivo(valor: string | null | undefined, fallback: number): number {
   if (!valor) return fallback
@@ -34,6 +35,10 @@ export type OsdeConfig = {
   // los defaults de acá solo cubren el caso de que la fila se borre.
   disponibilidadesMaxEntries: number
   disponibilidadesMaxDias: number
+  // Tope de _count de GET /fhir/Slot — ya existe como fila real en
+  // configuracion (osde_slot_max_count=200); el default de acá solo cubre
+  // el caso de que la fila se borre.
+  slotMaxCount: number
 }
 
 // Sin cache entre requests — se lee de public.configuracion cada vez.
@@ -49,6 +54,7 @@ export async function getOsdeConfig(): Promise<OsdeConfig> {
       'osde_vr_habilitado',
       'osde_disponibilidades_max_entries',
       'osde_disponibilidades_max_dias',
+      'osde_slot_max_count',
     ])
 
   const porClave = new Map((data ?? []).map((fila) => [fila.clave, fila.valor]))
@@ -64,5 +70,6 @@ export async function getOsdeConfig(): Promise<OsdeConfig> {
     vrHabilitado: parseBooleano(porClave.get('osde_vr_habilitado'), DEFAULT_VR_HABILITADO),
     disponibilidadesMaxEntries: parseEnteroPositivo(porClave.get('osde_disponibilidades_max_entries'), DEFAULT_DISPONIBILIDADES_MAX_ENTRIES),
     disponibilidadesMaxDias: parseEnteroPositivo(porClave.get('osde_disponibilidades_max_dias'), DEFAULT_DISPONIBILIDADES_MAX_DIAS),
+    slotMaxCount: parseEnteroPositivo(porClave.get('osde_slot_max_count'), DEFAULT_SLOT_MAX_COUNT),
   }
 }
