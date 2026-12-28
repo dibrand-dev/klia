@@ -10,6 +10,8 @@
     { "path": "/api/cron/inactividad-trial", "schedule": "0 13 * * *" },
     { "path": "/api/cron/vademecum-off-sync", "schedule": "0 5 1 * *" },
     { "path": "/api/cron/webinars", "schedule": "*/5 * * * *" },
-    { "path": "/api/cron/osde-slots", "schedule": "*/30 * * * *" }
+    { "path": "/api/cron/osde-slots", "schedule": "*/30 * * * *" },
+    { "path": "/api/cron/osde-outbox", "schedule": "*/5 * * * *" },
+    { "path": "/api/cron/osde-noshow", "schedule": "0 1 * * *" }
   ]
 }

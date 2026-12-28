@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { getEffectiveTerapeutaIdServer } from '@/lib/auth/getEffectiveTerapeutaId'
 import { esOverlapTurno, mensajeErrorTurno } from '@/lib/errores-turno'
+import { onTurnoCancelado } from '@/lib/osde/hooks'
 
 export const runtime = 'nodejs'
 
@@ -60,6 +61,12 @@ export async function PATCH(req: NextRequest) {
       { error: mensajeErrorTurno(updateError.message), code: overlap ? 'TURNO_OVERLAP' : 'TURNO_UPDATE_ERROR' },
       { status: overlap ? 409 : 500 },
     )
+  }
+
+  // Cola Klia→OSDE: si este turno vino de OSDE, encola la notificación de
+  // cancelación (no bloquea ni puede romper la respuesta — hooks nunca lanza).
+  if (estado === 'cancelado') {
+    await onTurnoCancelado(turno_id)
   }
 
   return NextResponse.json({ ok: true, turno: updated })

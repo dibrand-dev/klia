@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { getEffectiveTerapeutaIdServer } from '@/lib/auth/getEffectiveTerapeutaId'
 import { esOverlapTurno, mensajeErrorTurno } from '@/lib/errores-turno'
+import { onTurnoPresencia } from '@/lib/osde/hooks'
 
 export const runtime = 'nodejs'
 
@@ -72,6 +73,10 @@ export async function PATCH(req: NextRequest) {
       { status: overlap ? 409 : 500 },
     )
   }
+
+  // Cola Klia→OSDE: "En consultorio"/"Atendido" → presentismo 'arrived' si
+  // el turno vino de OSDE (hooks nunca lanza, no bloquea la respuesta).
+  await onTurnoPresencia(turno_id, estado_atencion)
 
   return NextResponse.json({ ok: true, turno: updated })
 }

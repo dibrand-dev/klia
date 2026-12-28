@@ -97,7 +97,10 @@ export type DatosAppointmentResource = {
   plan: string | null
   planPrefijo: string | null
   planNombre: string | null
-  status: 'booked' | 'cancelled'
+  // 'arrived'/'noshow' son de presentismo (Klia→OSDE) — reusan el mismo
+  // builder que booked/cancelled, no son estados FHIR de Appointment.status
+  // estándar, son los que pide la spec de presentismo de OSDE.
+  status: 'booked' | 'cancelled' | 'arrived' | 'noshow'
   versionId: string
   cancelationReason?: { system: string; code: string }
 }

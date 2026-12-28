@@ -7,6 +7,8 @@ const DEFAULT_VR_HABILITADO = false
 const DEFAULT_DISPONIBILIDADES_MAX_ENTRIES = 50
 const DEFAULT_DISPONIBILIDADES_MAX_DIAS = 120
 const DEFAULT_SLOT_MAX_COUNT = 200
+const DEFAULT_OUTBOX_MAX_INTENTOS = 5
+const DEFAULT_NOSHOW_HORA_ART = 22
 
 function parseEnteroPositivo(valor: string | null | undefined, fallback: number): number {
   if (!valor) return fallback
@@ -39,6 +41,13 @@ export type OsdeConfig = {
   // configuracion (osde_slot_max_count=200); el default de acá solo cubre
   // el caso de que la fila se borre.
   slotMaxCount: number
+  // Cola osde_outbox: intentos antes de pasar a 'error' definitivo, y hora
+  // ART del job nocturno de noshow. NO confirmado en vivo que estas dos
+  // filas ya existan en configuracion de klia-staging en este contenedor
+  // (sin acceso de lectura a ese proyecto acá) — los defaults de acá cubren
+  // ambos casos (fila ausente, o borrada).
+  outboxMaxIntentos: number
+  noshowHoraArt: number
 }
 
 // Sin cache entre requests — se lee de public.configuracion cada vez.
@@ -55,6 +64,8 @@ export async function getOsdeConfig(): Promise<OsdeConfig> {
       'osde_disponibilidades_max_entries',
       'osde_disponibilidades_max_dias',
       'osde_slot_max_count',
+      'osde_outbox_max_intentos',
+      'osde_noshow_hora_art',
     ])
 
   const porClave = new Map((data ?? []).map((fila) => [fila.clave, fila.valor]))
@@ -71,5 +82,7 @@ export async function getOsdeConfig(): Promise<OsdeConfig> {
     disponibilidadesMaxEntries: parseEnteroPositivo(porClave.get('osde_disponibilidades_max_entries'), DEFAULT_DISPONIBILIDADES_MAX_ENTRIES),
     disponibilidadesMaxDias: parseEnteroPositivo(porClave.get('osde_disponibilidades_max_dias'), DEFAULT_DISPONIBILIDADES_MAX_DIAS),
     slotMaxCount: parseEnteroPositivo(porClave.get('osde_slot_max_count'), DEFAULT_SLOT_MAX_COUNT),
+    outboxMaxIntentos: parseEnteroPositivo(porClave.get('osde_outbox_max_intentos'), DEFAULT_OUTBOX_MAX_INTENTOS),
+    noshowHoraArt: parseEnteroPositivo(porClave.get('osde_noshow_hora_art'), DEFAULT_NOSHOW_HORA_ART),
   }
 }
