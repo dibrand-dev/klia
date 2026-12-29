@@ -100,8 +100,14 @@ export default async function OpsDashboardPage() {
     serviceSupabase.from('pacientes').select('*', { count: 'exact', head: true }),
   ])
 
-  const ingresosMesBruto = (pagosDelMes ?? []).reduce((acc, p) => acc + Number(p.monto_bruto ?? 0), 0)
-  const ingresosMesNeto = (pagosDelMes ?? []).reduce((acc, p) => acc + Number(p.monto_neto ?? p.monto_bruto ?? 0), 0)
+  const pagosDelMesArr = pagosDelMes ?? []
+  const ingresosMesBruto = pagosDelMesArr.reduce((acc, p) => acc + Number(p.monto_bruto ?? 0), 0)
+  // El neto es lo que realmente entra a Klia — un pago sin monto_neto (MP
+  // todavía no lo informó) se excluye del total en vez de taparlo con el
+  // bruto, que incluye la comisión de MP y nunca es lo que se cobra.
+  const pagosConNeto = pagosDelMesArr.filter((p) => p.monto_neto != null)
+  const ingresosMesNeto = pagosConNeto.reduce((acc, p) => acc + Number(p.monto_neto), 0)
+  const pagosSinNeto = pagosDelMesArr.length - pagosConNeto.length
 
   return (
     <div className="px-6 md:px-8 pt-8 pb-20 max-w-[1200px]">
@@ -122,9 +128,9 @@ export default async function OpsDashboardPage() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
         <MetricCard
           label="Ingresos del mes"
-          value={ingresosMesBruto > 0 ? formatMonto(ingresosMesBruto) : '—'}
-          sub={ingresosMesBruto > 0 ? `${(pagosDelMes ?? []).length} pagos recibidos` : 'Sin cobros este mes'}
-          subNeto={ingresosMesBruto > 0 ? `Neto: ${formatMonto(ingresosMesNeto)}` : undefined}
+          value={pagosDelMesArr.length > 0 ? formatMonto(ingresosMesNeto) : '—'}
+          sub={pagosDelMesArr.length > 0 ? `Bruto: ${formatMonto(ingresosMesBruto)}` : 'Sin cobros este mes'}
+          subNeto={pagosSinNeto > 0 ? `${pagosSinNeto} pago${pagosSinNeto === 1 ? '' : 's'} sin neto` : undefined}
           icon="payments"
           color="text-primary"
         />
@@ -220,7 +226,7 @@ export default async function OpsDashboardPage() {
                       </p>
                     </div>
                     <span className="shrink-0 text-sm font-bold text-green-600">
-                      {formatMonto(Number(p.monto_bruto))}
+                      {p.monto_neto != null ? formatMonto(Number(p.monto_neto)) : '—'}
                     </span>
                   </li>
                 )

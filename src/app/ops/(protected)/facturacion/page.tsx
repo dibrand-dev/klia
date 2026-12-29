@@ -59,12 +59,14 @@ function MetricCard({
   label,
   value,
   sub,
+  subWarn,
   icon,
   color = 'text-primary',
 }: {
   label: string
   value: string | number
   sub?: string
+  subWarn?: string
   icon: string
   color?: string
 }) {
@@ -76,6 +78,7 @@ function MetricCard({
       </div>
       <p className="text-3xl font-bold text-on-surface">{value}</p>
       {sub && <p className="text-xs text-on-surface-variant mt-1">{sub}</p>}
+      {subWarn && <p className="text-xs text-amber-600 mt-0.5">{subWarn}</p>}
     </div>
   )
 }
@@ -196,8 +199,14 @@ export default async function FacturacionPage({
       .range(desdeHistorial, hastaHistorial),
   ])
 
-  const ingresosMesBruto = (pagosDelMes ?? []).reduce((acc, p) => acc + Number(p.monto_bruto ?? 0), 0)
-  const ingresosMesNeto = (pagosDelMes ?? []).reduce((acc, p) => acc + Number(p.monto_neto ?? p.monto_bruto ?? 0), 0)
+  const pagosDelMesArr = pagosDelMes ?? []
+  const ingresosMesBruto = pagosDelMesArr.reduce((acc, p) => acc + Number(p.monto_bruto ?? 0), 0)
+  // El neto es lo que realmente entra a Klia — un pago sin monto_neto (MP
+  // todavía no lo informó) se excluye del total en vez de taparlo con el
+  // bruto, que incluye la comisión de MP y nunca es lo que se cobra.
+  const pagosDelMesConNeto = pagosDelMesArr.filter((p) => p.monto_neto != null)
+  const ingresosMesNeto = pagosDelMesConNeto.reduce((acc, p) => acc + Number(p.monto_neto), 0)
+  const pagosDelMesSinNeto = pagosDelMesArr.length - pagosDelMesConNeto.length
 
   const pendientesDeCobroCantidad = (pendientesDeCobroRows ?? []).length
   const pendientesDeCobroMonto = (pendientesDeCobroRows ?? []).reduce((acc, s) => acc + Number(s.monto ?? 0), 0)
@@ -250,8 +259,9 @@ export default async function FacturacionPage({
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
         <MetricCard
           label="Ingresos del mes"
-          value={ingresosMesBruto > 0 ? formatMonto(ingresosMesBruto) : '—'}
-          sub={ingresosMesBruto > 0 ? `Neto: ${formatMonto(ingresosMesNeto)}` : 'Sin cobros en el período'}
+          value={pagosDelMesArr.length > 0 ? formatMonto(ingresosMesNeto) : '—'}
+          sub={pagosDelMesArr.length > 0 ? `Bruto: ${formatMonto(ingresosMesBruto)}` : 'Sin cobros en el período'}
+          subWarn={pagosDelMesSinNeto > 0 ? `${pagosDelMesSinNeto} pago${pagosDelMesSinNeto === 1 ? '' : 's'} sin neto` : undefined}
           icon="trending_up"
           color="text-green-600"
         />
@@ -272,7 +282,7 @@ export default async function FacturacionPage({
         <MetricCard
           label="Pendientes de cobro"
           value={pendientesDeCobroCantidad}
-          sub={pendientesDeCobroCantidad > 0 ? formatMonto(pendientesDeCobroMonto) : 'Al día'}
+          sub={pendientesDeCobroCantidad > 0 ? `${formatMonto(pendientesDeCobroMonto)} bruto` : 'Al día'}
           icon="schedule"
           color="text-amber-500"
         />
@@ -320,7 +330,7 @@ export default async function FacturacionPage({
               <tr className="border-b border-outline-variant/10">
                 <th className="text-left px-6 py-3 text-[11px] font-semibold uppercase tracking-widest text-on-surface-variant">Prestador</th>
                 <th className="text-left px-6 py-3 text-[11px] font-semibold uppercase tracking-widest text-on-surface-variant">Plan</th>
-                <th className="text-right px-6 py-3 text-[11px] font-semibold uppercase tracking-widest text-on-surface-variant">Monto</th>
+                <th className="text-right px-6 py-3 text-[11px] font-semibold uppercase tracking-widest text-on-surface-variant">Monto (bruto)</th>
                 <th className="text-left px-6 py-3 text-[11px] font-semibold uppercase tracking-widest text-on-surface-variant">Vence</th>
               </tr>
             </thead>
