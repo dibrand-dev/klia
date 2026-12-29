@@ -117,7 +117,7 @@ test('rechazo solo: entra en mora, avisa, no bloquea dentro de la gracia', async
   const suscripciones = [{ id: 's1', terapeuta_id: 't1', mora_desde: null, estado: 'authorized', plan: 'profesional', created_at: '2026-01-01T00:00:00Z' }]
   const profiles = [{ id: 't1', nombre: 'Ana', email: 'ana@x.com', es_cuenta_prueba: false, estado_cuenta: 'activa' }]
   const pagos_suscripcion = [{ suscripcion_id: 's1', estado: 'rejected', fecha_pago: fechaRechazo }]
-  const configuracion_global = [{ clave: 'dias_gracia_pago', valor: '7' }]
+  const configuracion_global = [{ id: 1, dias_gracia_pago: 7 }]
 
   const db = crearDbFake({ suscripciones, profiles, pagos_suscripcion, configuracion_global })
   const { llamadas, fn } = enviarEmailFake()
@@ -138,7 +138,7 @@ test('rechazo + aprobado posterior: sale de mora y reactiva la cuenta', async ()
     { suscripcion_id: 's2', estado: 'rejected', fecha_pago: fechaRechazo },
     { suscripcion_id: 's2', estado: 'approved', fecha_pago: fechaAprobado },
   ]
-  const configuracion_global = [{ clave: 'dias_gracia_pago', valor: '7' }]
+  const configuracion_global = [{ id: 1, dias_gracia_pago: 7 }]
 
   const db = crearDbFake({ suscripciones, profiles, pagos_suscripcion, configuracion_global })
   const { llamadas, fn } = enviarEmailFake()
@@ -155,7 +155,7 @@ test('mora de más de los días de gracia: bloquea la cuenta', async () => {
   const suscripciones = [{ id: 's3', terapeuta_id: 't3', mora_desde: null, estado: 'authorized', plan: 'premium', created_at: '2026-01-01T00:00:00Z' }]
   const profiles = [{ id: 't3', nombre: 'Caro', email: 'caro@x.com', es_cuenta_prueba: false, estado_cuenta: 'activa' }]
   const pagos_suscripcion = [{ suscripcion_id: 's3', estado: 'rejected', fecha_pago: fechaRechazo }]
-  const configuracion_global = [{ clave: 'dias_gracia_pago', valor: '7' }]
+  const configuracion_global = [{ id: 1, dias_gracia_pago: 7 }]
 
   const db = crearDbFake({ suscripciones, profiles, pagos_suscripcion, configuracion_global })
   const { llamadas, fn } = enviarEmailFake()
