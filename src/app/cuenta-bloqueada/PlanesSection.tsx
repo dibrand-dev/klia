@@ -37,7 +37,9 @@ function Spinner() {
 
 export default function PlanesSection({ modulos, precios, codigoAplicadoInicial = null, colegioAplicadoNombre = null }: { modulos: ModuloItem[]; precios: Record<string, PrecioPlan>; codigoAplicadoInicial?: number | null; colegioAplicadoNombre?: string | null }) {
   const router = useRouter()
-  const [ciclo, setCiclo] = useState<'mensual' | 'anual'>('mensual')
+  // Selector Mensual/Anual oculto (ver rediseño de /planes) — ciclo queda
+  // fijo en 'mensual' sin borrar el resto de la lógica de modalidad.
+  const [ciclo] = useState<'mensual' | 'anual'>('mensual')
   const [loadingPlan, setLoadingPlan] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -146,28 +148,11 @@ export default function PlanesSection({ modulos, precios, codigoAplicadoInicial 
         @media (max-width: 900px) { .plans-grid { grid-template-columns: 1fr !important; max-width: 480px !important; } }
       `}</style>
 
-      {/* Billing toggle */}
+      {/* Selector Mensual/Anual oculto — ciclo fijo en 'mensual' (ver arriba) */}
       <div style={{ textAlign: 'center', marginBottom: 24 }}>
-        <p style={{ fontSize: 13, fontWeight: 600, color: '#8A93A1', textTransform: 'uppercase', letterSpacing: '0.1em', marginBottom: 16 }}>
+        <p style={{ fontSize: 13, fontWeight: 600, color: '#8A93A1', textTransform: 'uppercase', letterSpacing: '0.1em', marginBottom: 0 }}>
           Elegí tu plan
         </p>
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: 4, borderRadius: 100, background: '#fff', border: '1px solid #E7E9EE', boxShadow: '0 1px 2px rgba(16,24,40,.04)' }}>
-          <button
-            onClick={() => setCiclo('mensual')}
-            style={{ padding: '9px 20px', borderRadius: 100, border: 'none', cursor: 'pointer', fontSize: 13.5, fontWeight: 500, background: ciclo === 'mensual' ? '#0B1220' : 'transparent', color: ciclo === 'mensual' ? 'white' : '#5B6472', transition: 'all .2s' }}
-          >
-            Mensual
-          </button>
-          <button
-            onClick={() => setCiclo('anual')}
-            style={{ padding: '9px 20px', borderRadius: 100, border: 'none', cursor: 'pointer', fontSize: 13.5, fontWeight: 500, display: 'inline-flex', alignItems: 'center', gap: 6, background: ciclo === 'anual' ? '#0B1220' : 'transparent', color: ciclo === 'anual' ? 'white' : '#5B6472', transition: 'all .2s' }}
-          >
-            Anual
-            <span style={{ display: 'inline-flex', alignItems: 'center', padding: '2px 7px', borderRadius: 100, background: ciclo === 'anual' ? 'rgba(255,255,255,0.18)' : '#E7F5EE', color: ciclo === 'anual' ? 'white' : '#0E8A5F', fontSize: 10.5, fontWeight: 700 }}>
-              1 mes gratis
-            </span>
-          </button>
-        </div>
       </div>
 
       {/* Código de descuento institucional */}

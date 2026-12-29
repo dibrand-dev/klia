@@ -1,0 +1,179 @@
+/* Puerto del diseño "Planes y Checkout.html" (secciones 3 y 4) a CSS module,
+   compartido por /planes (checkout embebido) y /checkout. Breakpoint: 900px. */
+
+
+.page {
+  --navy: #001a48;
+  --navy-soft: #eef2f9;
+  --prem: #9333ea;
+  --prem-ink: #7e22ce;
+  --rd-soft: #fbecea;
+  --rd-line: #f1b8b1;
+  --rd: #b42318;
+  max-width: 1060px;
+  margin: 0 auto;
+  padding: 0 24px 60px;
+}
+
+.tb {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 76px;
+}
+@media (max-width: 900px) {
+  .tb { height: 60px; }
+}
+
+.tl {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink-2);
+  text-decoration: none;
+  min-height: 44px;
+  padding: 0 6px;
+}
+.tl:hover { color: var(--navy); text-decoration: underline; }
+
+.hero { padding: 36px 0 24px; }
+@media (max-width: 900px) {
+  .hero { padding: 20px 0 0; }
+}
+.hero h1 { font-size: 32px; font-weight: 700; letter-spacing: -0.02em; margin: 0; color: var(--navy); }
+@media (max-width: 900px) {
+  .hero h1 { font-size: 22px; }
+}
+
+/* ---------- Layout compartido: grid 2 columnas en desktop, columna única en
+   mobile. La sección .pay (con el Brick) vive una sola vez en el DOM y se
+   reposiciona con grid-area/order — nunca se duplica el Brick. ---------- */
+.coWrap {
+  /* Variables propias de este rediseño (no son las --ink/--surface globales
+     de la app) — en .coWrap porque es la raíz común a /checkout y al
+     checkout embebido en /planes. */
+  --navy: #001a48;
+  --navy-soft: #eef2f9;
+  --prem: #9333ea;
+  --prem-ink: #7e22ce;
+  --rd-soft: #fbecea;
+  --rd-line: #f1b8b1;
+  --rd: #b42318;
+  display: grid;
+  grid-template-columns: minmax(0, 340px) minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+  padding-bottom: 8px;
+}
+@media (max-width: 900px) {
+  .coWrap { display: flex; flex-direction: column; gap: 12px; padding-top: 14px; }
+}
+
+.sm { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 22px; }
+@media (max-width: 900px) {
+  .sm { display: none; }
+}
+.smH { display: flex; align-items: center; gap: 12px; }
+.pi { width: 40px; height: 40px; border-radius: 11px; display: grid; place-items: center; flex: none; }
+.sm .pi { background: var(--navy); color: #fff; }
+.sm.prem .pi { background: var(--prem); }
+.k { margin: 0; font-size: 12px; color: var(--muted); font-weight: 500; }
+.pn { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; color: var(--navy); }
+.sm.prem .pn { color: var(--prem-ink); }
+.tot { margin: 0 0 0 auto; text-align: right; white-space: nowrap; }
+.big { font-size: 26px; font-weight: 700; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; }
+.un { font-size: 13.5px; color: var(--muted); font-weight: 500; margin-left: 2px; }
+
+.when { display: flex; gap: 10px; align-items: flex-start; margin-top: 16px; padding: 12px 14px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; }
+.when svg { stroke: var(--navy); margin-top: 1px; flex: none; }
+.when p { margin: 0; font-size: 13px; line-height: 1.5; color: var(--ink-2); }
+.when b { color: var(--ink); }
+
+.cmpInc { margin-top: 12px; border-radius: 10px; background: transparent; }
+.cmpInc summary { list-style: none; display: flex; align-items: center; justify-content: space-between; padding: 0 14px; min-height: 46px; font-size: 13.5px; font-weight: 600; color: var(--navy); cursor: pointer; }
+.cmpInc summary::-webkit-details-marker { display: none; }
+.cmpInc summary svg { stroke-width: 2; transition: transform 0.15s; }
+.cmpInc[open] summary svg { transform: rotate(180deg); }
+.cmpInc[open] summary { border-bottom: 1px solid var(--border); }
+.ml2 { list-style: none; margin: 0; padding: 10px 14px 12px; display: grid; gap: 2px; }
+.ml2 li { display: flex; gap: 8px; align-items: center; min-height: 28px; font-size: 13px; color: var(--ink); }
+.ml2 svg { stroke: var(--navy); flex: none; }
+.sm.prem .ml2 svg { stroke: var(--prem); }
+
+.dfoot { display: flex; gap: 8px; align-items: center; margin: 14px 0 0; font-size: 13px; font-weight: 600; color: var(--navy); }
+.dfoot svg { stroke-width: 1.8; flex: none; }
+
+.pay { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 32px 34px 26px; box-shadow: 0 8px 24px -10px rgba(0, 26, 72, 0.14); order: 2; }
+@media (max-width: 900px) {
+  .pay { padding: 18px 16px 16px; box-shadow: none; }
+}
+.pay h2 { margin: 0 0 18px; font-size: 20px; font-weight: 700; letter-spacing: -0.015em; color: var(--navy); }
+@media (max-width: 900px) {
+  .pay h2 { font-size: 17px; margin-bottom: 14px; }
+}
+
+.ld { display: flex; align-items: center; gap: 10px; font-size: 13.5px; font-weight: 500; color: var(--ink-2); }
+.spinDark { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--border-strong); border-top-color: var(--navy); animation: spin 0.9s linear infinite; display: inline-block; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .spinDark { animation: none; }
+}
+.skl { display: block; border-radius: 8px; background: linear-gradient(90deg, var(--surface-3) 25%, #e9ecf1 37%, var(--surface-3) 63%); background-size: 400% 100%; animation: shimmer 1.4s ease infinite; }
+@keyframes shimmer { 0% { background-position: 100% 50%; } 100% { background-position: 0 50%; } }
+@media (prefers-reduced-motion: reduce) {
+  .skl { animation: none; }
+}
+.sklWrap { display: flex; flex-direction: column; gap: 16px; }
+@media (max-width: 900px) {
+  .sklWrap { gap: 12px; }
+}
+.sklTwo { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+
+.berr { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 28px 12px 22px; background: var(--rd-soft); border: 1px solid var(--rd-line); border-radius: 12px; }
+.berr .ai { width: 38px; height: 38px; border-radius: 10px; margin-bottom: 8px; background: #fff; color: var(--rd); display: grid; place-items: center; }
+.berr .t { margin: 0; font-size: 15px; font-weight: 600; color: var(--ink); }
+.berr .s { margin: 2px 0 0; font-size: 13.5px; color: var(--ink-2); }
+
+.payBtn { height: 54px; border-radius: 10px; border: 1px solid var(--navy); background: var(--navy); color: #fff; font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; margin-top: 4px; width: 100%; }
+.payBtn:hover { background: #00102e; }
+.payBtn.out { background: var(--surface); color: var(--navy); padding: 0 24px; margin-top: 12px; height: 48px; }
+.payBtn.out:hover { background: var(--navy-soft); }
+.payBtn svg { stroke-width: 1.9; }
+@media (max-width: 900px) {
+  .payBtn { height: 52px; }
+}
+
+.mpn { display: flex; gap: 8px; align-items: flex-start; margin: 18px 0 0; font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+.mpn svg { stroke: var(--muted); margin-top: 1px; flex: none; }
+@media (max-width: 900px) {
+  .mpn { margin-top: 14px; }
+}
+
+/* ---------- Mobile: resumen compacto de 2 líneas, arriba de .pay ---------- */
+.smm { display: none; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; }
+@media (max-width: 900px) {
+  .smm { display: block; order: 1; }
+}
+.smm .l1 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 15px; color: var(--navy); }
+.smm .pi { width: 28px; height: 28px; border-radius: 8px; background: var(--navy); color: #fff; }
+.smm.prem .pi { background: var(--prem); }
+.smm.prem .l1 b { color: var(--prem-ink); }
+.smm .md { color: var(--muted); font-size: 13.5px; }
+.smm .pp { margin-left: auto; font-size: 13px; color: var(--muted); }
+.smm .pp b { font-size: 17px; color: var(--ink); letter-spacing: -0.02em; }
+.smm .l2 { margin: 4px 0 0 36px; font-size: 12.5px; color: var(--muted); }
+
+/* "Qué incluye" en mobile: mismo .cmpInc pero como hermano suelto después de
+   .pay, no anidado en el resumen (en desktop va dentro de .sm). */
+.cmpIncMobile { display: none; }
+@media (max-width: 900px) {
+  .cmpIncMobile { display: block; order: 3; margin-top: 0; border-radius: 12px; }
+}
+
+/* ---------- Formulario de tarjeta (Card Payment Brick) ---------- */
+.brick { display: flex; flex-direction: column; gap: 16px; }
+@media (max-width: 900px) {
+  .brick { gap: 12px; }
+}

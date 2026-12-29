@@ -2,74 +2,51 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import dynamic from 'next/dynamic'
 import Logo from '@/components/ui/Logo'
 import type { ModuloItem, PlanPrecio } from './page'
-
-const CheckoutBrick = dynamic(() => import('@/components/suscripcion/CheckoutBrick'), { ssr: false })
+import { PLAN_TAGLINE } from '@/lib/suscripcion/planes-meta'
+import { modulosNuevosPlan, limiteTexto } from '@/lib/suscripcion/comparacion'
+import {
+  IconCheck,
+  IconClose,
+  IconChevronDown,
+  IconChevronLeft,
+  IconAlertTriangle,
+  IconCard,
+  IconRibbon,
+  PlanIcon,
+} from '@/components/suscripcion/icons'
+import CheckoutResumen from '@/components/suscripcion/CheckoutResumen'
+import styles from './planes.module.css'
 
 type Periodo = 'mensual' | 'anual'
 
 type SelectedPlan = {
-  id: string
+  slug: string
   nombre: string
-  preferenceId: string
   monto: number
   modalidad: Periodo
 }
 
-// Nunca hardcodear precios acá (ver CLAUDE.md) — mensual/anual se resuelven
-// en el render a partir del prop `planes`, leído de la tabla `planes` en
-// page.tsx. Esto solo guarda la metadata de presentación que la tabla no
-// tiene (descripcion es null en la base — copy comercial, color, destacado).
-const PLANES_STATIC = [
-  {
-    id: 'esencial',
-    nombre: 'Esencial',
-    descripcion: 'Para profesionales que empiezan',
-    color: 'border-outline-variant/30',
-    btnCls: 'bg-surface-container text-on-surface hover:bg-surface-container-high',
-  },
-  {
-    id: 'profesional',
-    nombre: 'Profesional',
-    descripcion: 'Para la práctica en crecimiento',
-    destacado: true,
-    color: 'border-primary',
-    btnCls: 'bg-primary text-white hover:bg-primary/90',
-  },
-  {
-    id: 'premium',
-    nombre: 'Premium',
-    descripcion: 'Para consultorios exigentes',
-    color: 'border-purple-400',
-    btnCls: 'bg-purple-600 text-white hover:bg-purple-700',
-  },
-]
-
 function formatPrecio(n: number) {
   return '$' + n.toLocaleString('es-AR')
-}
-
-function Spinner() {
-  return (
-    <svg className="animate-spin h-4 w-4 inline-block mr-1.5" viewBox="0 0 24 24" fill="none">
-      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
-    </svg>
-  )
 }
 
 export default function PlanesClient({
   mpPublicKey,
   modulos,
   planes,
+  userEmail,
 }: {
   mpPublicKey: string
   modulos: ModuloItem[]
   planes: PlanPrecio[]
+  userEmail: string | null
 }) {
-  const [periodo, setPeriodo] = useState<Periodo>('mensual')
+  // El selector Mensual/Anual está oculto (ver PASO 2) pero la lógica de
+  // modalidad se conserva intacta — hoy el anual se cobra mes a mes, así que
+  // el período queda fijo en 'mensual' sin borrar el resto del flujo.
+  const [periodo] = useState<Periodo>('mensual')
   const [loading, setLoading] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [sessionExpired, setSessionExpired] = useState(false)
@@ -86,19 +63,12 @@ export default function PlanesClient({
         body: JSON.stringify({ plan: planId, modalidad: periodo }),
       })
       if (res.status === 401) {
-        setError('Tu sesión venció. Iniciá sesión de nuevo para continuar con el pago.')
         setSessionExpired(true)
         return
       }
       const data = await res.json()
-      if (!res.ok || !data.preference_id) throw new Error(data.error ?? 'Error')
-      setSelected({
-        id: planId,
-        nombre: planNombre,
-        preferenceId: data.preference_id,
-        monto: data.monto,
-        modalidad: periodo,
-      })
+      if (!res.ok || typeof data.monto !== 'number') throw new Error(data.error ?? 'Error')
+      setSelected({ slug: planId, nombre: planNombre, monto: data.monto, modalidad: periodo })
     } catch {
       setError('No pudimos conectar con Mercado Pago. Intentá nuevamente.')
     } finally {
@@ -106,194 +76,224 @@ export default function PlanesClient({
     }
   }
 
-  if (selected) {
+  if (sessionExpired) {
     return (
-      <div className="min-h-screen bg-surface-container-lowest">
-        <div className="bg-white border-b border-outline-variant/20 px-6 py-4 flex items-center gap-3">
-          <Link href="/">
-            <Logo className="h-8 w-auto" />
+      <div className={styles.page}>
+        <header className={styles.tb}>
+          <Link href="/"><Logo className="h-8 w-auto" /></Link>
+          <Link href="/" className={styles.tl}>
+            <IconChevronLeft />
+            Volver a Klia
           </Link>
-        </div>
+        </header>
+        <main style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', width: '100%' }}>
+          <section className={styles.sess}>
+            <span className={styles.si}>
+              <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" stroke="currentColor" strokeWidth="1.7" fill="none">
+                <rect x="5" y="11" width="14" height="9" rx="2" />
+                <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+              </svg>
+            </span>
+            <h1>Tu sesión venció</h1>
+            <p>Por seguridad, cerramos tu sesión. Iniciá sesión de nuevo para elegir tu plan.</p>
+            <Link href="/login" className={styles.go}>Iniciar sesión</Link>
+          </section>
+        </main>
+        <footer className={styles.ft}>
+          <p>Precios en pesos argentinos. Incluyen IVA.</p>
+          <p>¿Tenés dudas? <a href="mailto:hola@klia.com.ar">Escribinos</a></p>
+        </footer>
+      </div>
+    )
+  }
 
-        <div className="max-w-xl mx-auto px-4 py-10 space-y-6">
-          <button
-            onClick={() => setSelected(null)}
-            className="flex items-center gap-1.5 text-sm text-on-surface-variant hover:text-on-surface transition-colors"
-          >
-            <span className="material-symbols-outlined text-base">arrow_back</span>
+  if (selected) {
+    const modulosIncluidos = modulos.filter((m) => m.planes.includes(selected.slug)).map((m) => m.nombre)
+    return (
+      <div className={styles.page}>
+        <header className={styles.tb}>
+          <Link href="/"><Logo className="h-8 w-auto" /></Link>
+          <button type="button" onClick={() => setSelected(null)} className={styles.tl} style={{ background: 'none', border: 'none', cursor: 'pointer' }}>
+            <IconChevronLeft />
             Cambiar plan
           </button>
-
-          <div className="bg-white rounded-2xl border border-outline-variant/20 shadow-sm p-5 flex items-center justify-between">
-            <div>
-              <p className="font-semibold text-on-surface">Plan {selected.nombre}</p>
-              <p className="text-sm text-on-surface-variant capitalize">{selected.modalidad}</p>
-            </div>
-            <div className="text-right">
-              <p className="text-xl font-bold text-on-surface">{formatPrecio(selected.monto)}</p>
-              <p className="text-xs text-on-surface-variant">/mes</p>
-            </div>
-          </div>
-
-          <CheckoutBrick
-            preferenceId={selected.preferenceId}
+        </header>
+        <main style={{ width: '100%' }}>
+          <section style={{ padding: '36px 0 24px' }}>
+            <h1 style={{ fontSize: 32, fontWeight: 700, letterSpacing: '-0.02em', margin: 0, color: 'var(--navy)' }}>Confirmá tu suscripción</h1>
+          </section>
+          <CheckoutResumen
+            plan={selected.slug}
+            planNombre={selected.nombre}
             monto={selected.monto}
-            plan={selected.id}
-            modalidad={selected.modalidad}
+            modulosIncluidos={modulosIncluidos}
+            payerEmail={userEmail ?? ''}
             publicKey={mpPublicKey}
           />
-        </div>
+        </main>
+        <footer className={styles.ft}>
+          <p>Precios en pesos argentinos. Incluyen IVA.</p>
+          <p>¿Tenés dudas? <a href="mailto:hola@klia.com.ar">Escribinos</a></p>
+        </footer>
       </div>
     )
   }
 
   return (
-    <div className="min-h-screen bg-surface-container-lowest">
-      <div className="bg-white border-b border-outline-variant/20 px-6 py-4 flex items-center gap-3">
-        <Link href="/">
-          <Logo className="h-8 w-auto" />
+    <div className={styles.page}>
+      <header className={styles.tb}>
+        <Link href="/"><Logo className="h-8 w-auto" /></Link>
+        <Link href="/" className={styles.tl}>
+          <IconChevronLeft />
+          Volver a Klia
         </Link>
-      </div>
+      </header>
 
-      <div className="max-w-5xl mx-auto px-4 py-12 space-y-10">
-        <div className="text-center space-y-2">
-          <h1 className="text-3xl font-bold text-on-surface tracking-tight">Elegí tu plan</h1>
-          <p className="text-on-surface-variant">Sin contratos. Cancelás cuando quieras.</p>
-        </div>
+      <main style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: '100%' }}>
+        <section className={styles.hero}>
+          <h1>Elegí tu plan</h1>
+          <p className={styles.lede}>Sin contratos. Cancelás cuando quieras.</p>
 
-        <div className="flex items-center justify-center">
-          <div className="inline-flex bg-surface-container rounded-xl p-1 gap-1">
-            <button
-              onClick={() => setPeriodo('mensual')}
-              className={`px-5 py-2 rounded-lg text-sm font-medium transition-all ${
-                periodo === 'mensual'
-                  ? 'bg-white shadow-sm text-on-surface'
-                  : 'text-on-surface-variant hover:text-on-surface'
-              }`}
-            >
-              Mensual
-            </button>
-            <button
-              onClick={() => setPeriodo('anual')}
-              className={`px-5 py-2 rounded-lg text-sm font-medium transition-all flex items-center gap-1.5 ${
-                periodo === 'anual'
-                  ? 'bg-white shadow-sm text-on-surface'
-                  : 'text-on-surface-variant hover:text-on-surface'
-              }`}
-            >
-              Anual
-              <span className="text-[10px] font-semibold bg-green-100 text-green-700 px-1.5 py-0.5 rounded-full">
-                1 mes gratis
-              </span>
-            </button>
-          </div>
-        </div>
+          {error && (
+            <div className={styles.al} role="alert">
+              <span className={styles.ai}><IconAlertTriangle /></span>
+              <p>{error}</p>
+              <button type="button" className={styles.ax} aria-label="Cerrar aviso" onClick={() => setError(null)}>
+                <IconClose />
+              </button>
+            </div>
+          )}
 
-        {error && (
-          <div className="bg-red-50 border border-red-200 text-red-700 text-sm px-4 py-3 rounded-xl text-center">
-            {error}
-            {sessionExpired && (
-              <>
-                {' '}
-                <Link href="/login" className="underline font-semibold">
-                  Iniciar sesión
-                </Link>
-              </>
-            )}
-          </div>
-        )}
+          <p className={styles.debit} role="note">
+            <IconCard size={17} />
+            <span>
+              <b>La suscripción es con débito automático en tu tarjeta.</b> Se cobra todos los meses.
+            </span>
+          </p>
+        </section>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {PLANES_STATIC.map((plan) => {
-            const precioDb = planes.find((p) => p.slug === plan.id)
-            if (!precioDb) return null
-            const precio = periodo === 'mensual' ? precioDb.precio_mensual : precioDb.precio_anual_mensual
-            if (precio == null) return null
-            const isLoading = loading === plan.id
+        <div className={styles.cards}>
+          {planes.map((plan, i) => {
+            const planAnterior = planes[i - 1] ?? null
+            const esFeat = plan.slug === 'profesional'
+            const esPrem = plan.slug === 'premium'
+            const isLoading = loading === plan.slug
+            const isDim = loading !== null && !isLoading
+            const items = modulosNuevosPlan(modulos, plan.slug, planAnterior?.slug ?? null)
+            const heading = planAnterior ? `Todo lo de ${planAnterior.nombre}, más:` : 'Incluye:'
 
             return (
-              <div
-                key={plan.id}
-                className={`relative bg-white rounded-2xl border-2 ${plan.color} shadow-sm flex flex-col`}
+              <article
+                key={plan.slug}
+                className={[styles.pc, esFeat ? styles.feat : '', esPrem ? styles.prem : '', isDim ? styles.dim : ''].filter(Boolean).join(' ')}
+                aria-labelledby={`h-${plan.slug}`}
               >
-                {'destacado' in plan && plan.destacado && (
-                  <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-                    <span className="bg-primary text-white text-[10px] font-bold px-3 py-1 rounded-full uppercase tracking-wider">
-                      Más popular
-                    </span>
-                  </div>
+                {esFeat && (
+                  <span className={styles.rib}>
+                    <IconRibbon />
+                    Más popular
+                  </span>
                 )}
-
-                <div className="p-6 space-y-1">
-                  <p className="font-bold text-lg text-on-surface">{plan.nombre}</p>
-                  <p className="text-xs text-on-surface-variant">{plan.descripcion}</p>
-                </div>
-
-                <div className="px-6 pb-4">
-                  <div className="flex items-end gap-1">
-                    <span className="text-3xl font-bold text-on-surface">{formatPrecio(precio)}</span>
-                    <span className="text-sm text-on-surface-variant mb-1">/mes</span>
+                <div className={styles.ph}>
+                  <span className={styles.pi}><PlanIcon slug={plan.slug} /></span>
+                  <div>
+                    <h3 id={`h-${plan.slug}`}>{plan.nombre}</h3>
+                    <p className={styles.tg}>{PLAN_TAGLINE[plan.slug] ?? ''}</p>
                   </div>
-                  {periodo === 'anual' && (
-                    <p className="text-[11px] text-on-surface-variant mt-0.5">
-                      Facturado anualmente · {formatPrecio(precio * 12)}/año
-                    </p>
+                </div>
+
+                <p className={styles.pr}>
+                  <span className={styles.am}>{formatPrecio(plan.precio_mensual)}</span>
+                  <span className={styles.pd}>/mes</span>
+                </p>
+
+                <button
+                  type="button"
+                  className={styles.cta}
+                  disabled={loading !== null}
+                  aria-busy={isLoading}
+                  onClick={() => handleElegir(plan.slug, plan.nombre)}
+                >
+                  {isLoading ? (
+                    <>
+                      <span className={styles.spin} />
+                      Procesando…
+                    </>
+                  ) : (
+                    'Elegir'
                   )}
-                </div>
+                </button>
 
-                <div className="px-6 pb-6 flex-1 space-y-2.5">
-                  {modulos.map((m) => {
-                    const incluido = m.planes.includes(plan.id)
-                    return (
-                      <div key={m.modulo_id} className="flex items-start gap-2">
-                        {incluido ? (
-                          <span
-                            className="material-symbols-outlined text-primary text-base mt-0.5 shrink-0"
-                            style={{ fontVariationSettings: "'FILL' 1" }}
-                          >
-                            check_circle
-                          </span>
-                        ) : (
-                          <span className="material-symbols-outlined text-outline-variant text-base mt-0.5 shrink-0">
-                            cancel
-                          </span>
-                        )}
-                        <span className={`text-sm ${incluido ? 'text-on-surface' : 'text-on-surface-variant line-through'}`}>
-                          {m.nombre}
-                        </span>
-                      </div>
-                    )
-                  })}
-                </div>
-
-                <div className="px-6 pb-6">
-                  <button
-                    onClick={() => handleElegir(plan.id, plan.nombre)}
-                    disabled={loading !== null}
-                    className={`w-full py-3 rounded-xl text-sm font-semibold transition-colors ${plan.btnCls} disabled:opacity-70`}
-                  >
-                    {isLoading ? (
-                      <>
-                        <Spinner />
-                        Procesando…
-                      </>
-                    ) : (
-                      'Elegir'
-                    )}
-                  </button>
-                </div>
-              </div>
+                <p className={styles.lh}>{heading}</p>
+                <ul className={styles.ml}>
+                  {items.map(({ modulo, limite }) => (
+                    <li key={modulo.modulo_id}>
+                      <IconCheck />
+                      <span>{modulo.nombre}</span>
+                      {limite && <span className={styles.lim}>{limite}</span>}
+                    </li>
+                  ))}
+                </ul>
+              </article>
             )
           })}
         </div>
 
-        <p className="text-center text-xs text-on-surface-variant">
-          Precios en pesos argentinos. Incluye IVA.{' '}
-          <a href="mailto:hola@klia.ar" className="underline hover:text-on-surface">
-            ¿Tenés dudas? Escribinos.
-          </a>
-        </p>
-      </div>
+        <details className={styles.cmp}>
+          <summary>
+            Comparar todos los módulos
+            <IconChevronDown />
+          </summary>
+          <div className={styles.tw}>
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col"><span className={styles.sr}>Módulo</span></th>
+                  {planes.map((plan) => (
+                    <th key={plan.slug} scope="col" className={plan.slug === 'profesional' ? styles.profesional : plan.slug === 'premium' ? styles.premium : ''}>
+                      {plan.nombre}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {modulos.map((m) => (
+                  <tr key={m.modulo_id}>
+                    <th scope="row">{m.nombre}</th>
+                    {planes.map((plan) => {
+                      const incluido = m.planes.includes(plan.slug)
+                      const limite = incluido ? limiteTexto(m, plan.slug) : null
+                      const cls = plan.slug === 'profesional' ? styles.profesional : plan.slug === 'premium' ? styles.premium : ''
+                      return (
+                        <td key={plan.slug} className={cls}>
+                          {!incluido ? (
+                            <>
+                              <span className={styles.no} aria-hidden="true">—</span>
+                              <span className={styles.sr}>No incluido</span>
+                            </>
+                          ) : limite ? (
+                            <span className={styles.lv}>{limite}</span>
+                          ) : (
+                            <>
+                              <IconCheck size={18} />
+                              <span className={styles.sr}>Incluido</span>
+                            </>
+                          )}
+                        </td>
+                      )
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      </main>
+
+      <footer className={styles.ft}>
+        <p>Precios en pesos argentinos. Incluyen IVA.</p>
+        <p>¿Tenés dudas? <a href="mailto:hola@klia.com.ar">Escribinos</a></p>
+      </footer>
     </div>
   )
 }

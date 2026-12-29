@@ -1,6 +1,8 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
+import styles from './checkout.module.css'
+import { IconAlertTriangle, IconRetry } from './icons'
 
 declare global {
   interface Window {
@@ -17,17 +19,34 @@ declare global {
 }
 
 interface Props {
-  preferenceId: string
-  monto: number
   plan: string
   modalidad: string
+  monto: number
+  payerEmail: string
   publicKey: string
 }
 
-export default function CheckoutBrick({ preferenceId, monto, plan, modalidad, publicKey }: Props) {
-  const [ready, setReady] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+type FormDataPayer = { email?: string; identification?: { type?: string; number?: string } }
+type CardFormData = { payer?: FormDataPayer; [key: string]: unknown }
+
+// Card Payment Brick (no Payment Brick): va directo a los campos de tarjeta,
+// sin selector crédito/débito. Confirmado contra la documentación oficial de
+// Mercado Pago (developers.mercadopago.com/.../card-payment-brick):
+// - initialization usa `amount` + `payer.email` (no `preferenceId` — eso solo
+//   existe en Payment Brick). Un email válido en initialization.payer.email
+//   oculta el campo de email del formulario.
+// - customization.paymentMethods.{min,max}Installments fuerza una sola cuota
+//   sin selector visible.
+// - onSubmit recibe formData directo (no { formData } destructurado como en
+//   Payment Brick), pero con los mismos campos: token, payment_method_id,
+//   issuer_id, installments, payer.{email,identification} — procesar/route.ts
+//   no necesita cambios porque ya solo lee formData.token y formData.payer.email.
+export default function CheckoutBrick({ plan, modalidad, monto, payerEmail, publicKey }: Props) {
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [attempt, setAttempt] = useState(0)
   const brickRef = useRef<{ unmount: () => void } | null>(null)
+  const reactId = useId().replace(/[:]/g, '')
+  const containerId = `card-payment-brick-${reactId}`
 
   useEffect(() => {
     let cancelled = false
@@ -48,32 +67,46 @@ export default function CheckoutBrick({ preferenceId, monto, plan, modalidad, pu
       const mp = new window.MercadoPago(publicKey, { locale: 'es-AR' })
       const bricks = mp.bricks()
 
-      brickRef.current = await bricks.create('payment', 'checkout-brick-container', {
+      brickRef.current = await bricks.create('cardPayment', containerId, {
         initialization: {
           amount: monto,
-          preferenceId,
+          payer: { email: payerEmail },
         },
         customization: {
           paymentMethods: {
-            creditCard: 'all',
-            debitCard: 'all',
+            minInstallments: 1,
+            maxInstallments: 1,
           },
           visual: {
-            style: { customVariables: { borderRadius: '12px' } },
+            hideFormTitle: true,
+            texts: { formSubmit: 'Suscribirme' },
+            style: {
+              theme: 'default',
+              customVariables: {
+                baseColor: '#001A48',
+                formBackgroundColor: '#FFFFFF',
+                borderRadiusMedium: '8px',
+                borderRadiusLarge: '12px',
+              },
+            },
           },
         },
         callbacks: {
-          onReady: () => { if (!cancelled) setReady(true) },
-          onSubmit: async ({
-            formData,
-          }: {
-            selectedPaymentMethod: string
-            formData: Record<string, unknown>
-          }) => {
+          onReady: () => { if (!cancelled) setStatus('ready') },
+          onSubmit: async (formData: CardFormData) => {
+            // El email del pagador siempre es el de la sesión — se fuerza acá
+            // además de pasarlo en `initialization` para garantizar que llegue
+            // a procesar incluso si el Brick lo omitiera.
+            const body = {
+              ...formData,
+              payer: { ...formData.payer, email: payerEmail },
+              plan,
+              modalidad,
+            }
             const res = await fetch('/api/suscripcion/procesar', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ ...formData, plan, modalidad }),
+              body: JSON.stringify(body),
             })
             const data = await res.json()
             if (!res.ok || data.error) {
@@ -81,39 +114,64 @@ export default function CheckoutBrick({ preferenceId, monto, plan, modalidad, pu
             }
             window.location.href = '/suscripcion/resultado'
           },
-          onError: (err: { message: string }) => {
-            if (!cancelled) setError(err.message ?? 'Error en el formulario de pago')
+          onError: () => {
+            if (!cancelled) setStatus('error')
           },
         },
       })
     }
 
-    init().catch((err: Error) => {
-      if (!cancelled) {
-        setError(err.message ?? 'Error al cargar el checkout')
-        setReady(true)
-      }
+    init().catch(() => {
+      if (!cancelled) setStatus('error')
     })
 
     return () => {
       cancelled = true
       brickRef.current?.unmount()
+      brickRef.current = null
     }
-  }, [preferenceId, monto, plan, modalidad, publicKey])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [attempt, containerId, monto, payerEmail, plan, modalidad, publicKey])
 
   return (
-    <div>
-      {!ready && (
-        <div className="flex items-center justify-center py-14">
-          <div className="animate-spin rounded-full h-8 w-8 border-2 border-primary border-t-transparent" />
+    <div className={styles.brick}>
+      {status === 'loading' && (
+        <div className={styles.sklWrap}>
+          <div className={styles.ld} role="status" aria-live="polite">
+            <span className={styles.spinDark} />
+            Cargando el formulario de pago…
+          </div>
+          <span className={styles.skl} style={{ height: 14, width: '36%' }} />
+          <span className={styles.skl} style={{ height: 48, width: '100%' }} />
+          <div className={styles.sklTwo}>
+            <span className={styles.skl} style={{ height: 48, width: '100%' }} />
+            <span className={styles.skl} style={{ height: 48, width: '100%' }} />
+          </div>
+          <span className={styles.skl} style={{ height: 14, width: '30%' }} />
+          <span className={styles.skl} style={{ height: 48, width: '100%' }} />
+          <span className={styles.skl} style={{ height: 52, width: '100%' }} />
         </div>
       )}
-      {error && (
-        <div className="bg-red-50 border border-red-200 text-red-700 text-sm px-4 py-3 rounded-xl mb-4">
-          {error}
+
+      {status === 'error' && (
+        <div className={styles.berr} role="alert">
+          <span className={styles.ai}>
+            <IconAlertTriangle size={19} />
+          </span>
+          <p className={styles.t}>No pudimos conectar con Mercado Pago.</p>
+          <p className={styles.s}>Intentá nuevamente.</p>
+          <button
+            type="button"
+            className={`${styles.payBtn} ${styles.out}`}
+            onClick={() => { setStatus('loading'); setAttempt((a) => a + 1) }}
+          >
+            <IconRetry />
+            Reintentar
+          </button>
         </div>
       )}
-      <div id="checkout-brick-container" />
+
+      <div id={containerId} style={{ display: status === 'ready' ? 'block' : 'none' }} />
     </div>
   )
 }
