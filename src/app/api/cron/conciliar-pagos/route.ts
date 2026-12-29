@@ -90,7 +90,7 @@ export async function GET(req: NextRequest) {
             monto_bruto: paymentDetail.transaction_amount ?? 0,
             monto_neto: paymentDetail.transaction_details?.net_received_amount ?? null,
             estado: paymentDetail.status ?? 'desconocido',
-            fecha_pago: paymentDetail.date_approved ?? new Date().toISOString(),
+            fecha_pago: paymentDetail.date_approved ?? paymentDetail.date_created ?? new Date().toISOString(),
             raw: paymentDetail as unknown as Record<string, unknown>,
           })
           pagosConciliados++
