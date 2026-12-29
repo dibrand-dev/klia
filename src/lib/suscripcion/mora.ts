@@ -30,19 +30,20 @@ type EnviarEmailFn = typeof enviarEmail
 const DIAS_GRACIA_DEFAULT = 7
 const MS_POR_DIA = 24 * 60 * 60 * 1000
 
-// configuracion_global es una tabla clave/valor (clave, valor, descripcion,
-// updated_at) — no está tipada en Database, mismo patrón que
-// pagos_suscripcion. Exportada para que OPS (facturación) pueda calcular la
-// misma fecha de suspensión que usa evaluarMora.
+// configuracion_global es una tabla singleton (una sola fila, id=1) con
+// columnas propias — no está tipada en Database, mismo patrón que
+// pagos_suscripcion (ver también NuevaNotaForm.tsx para voz_duracion_max_segundos,
+// que sigue este mismo esquema real). Exportada para que OPS (facturación)
+// pueda calcular la misma fecha de suspensión que usa evaluarMora.
 export async function obtenerDiasGracia(db: Db): Promise<number> {
   try {
     const { data } = await db
       .from('configuracion_global')
-      .select('valor')
-      .eq('clave', 'dias_gracia_pago')
+      .select('dias_gracia_pago')
+      .eq('id', 1)
       .maybeSingle()
-    const fila = data as { valor: string | number } | null
-    const valor = fila ? Number(fila.valor) : NaN
+    const fila = data as { dias_gracia_pago: number | string } | null
+    const valor = fila ? Number(fila.dias_gracia_pago) : NaN
     return Number.isFinite(valor) && valor > 0 ? valor : DIAS_GRACIA_DEFAULT
   } catch (err) {
     console.error('[evaluarMora] error leyendo dias_gracia_pago, se usa el default', err)
