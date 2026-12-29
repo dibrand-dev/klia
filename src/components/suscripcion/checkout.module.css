@@ -131,6 +131,13 @@
 }
 .sklTwo { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 
+/* Banner de error de onSubmit (falla de /api/suscripcion/procesar, red
+   incluida) — mismo estilo que el banner .al de /planes, arriba del
+   formulario, sin ocultarlo. */
+.subErr { display: flex; gap: 10px; align-items: center; margin: 0 0 14px; padding: 10px 12px; border-radius: 10px; width: 100%; background: var(--rd-soft); border: 1px solid var(--rd-line); }
+.subErr p { margin: 0; flex: 1; font-size: 13.5px; font-weight: 500; color: var(--ink); }
+.subErrIcon { width: 28px; height: 28px; border-radius: 8px; background: #fff; color: var(--rd); display: grid; place-items: center; flex: none; }
+
 .berr { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 28px 12px 22px; background: var(--rd-soft); border: 1px solid var(--rd-line); border-radius: 12px; }
 .berr .ai { width: 38px; height: 38px; border-radius: 10px; margin-bottom: 8px; background: #fff; color: var(--rd); display: grid; place-items: center; }
 .berr .t { margin: 0; font-size: 15px; font-weight: 600; color: var(--ink); }
