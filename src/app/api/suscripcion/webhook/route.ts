@@ -5,7 +5,7 @@ import { preApproval, mpClient, mpAccessToken } from '@/lib/mercadopago'
 import { enviarEmail } from '@/lib/brevo'
 import { emailPagoExitoso, emailPagoFallido, emailSuscripcionCancelada } from '@/lib/email-templates'
 import { serviceClient } from '@/lib/supabase/service'
-import { avisarDatosFacturacion } from '@/lib/facturacion/aviso'
+import { registrarPagoSuscripcion } from '@/lib/suscripcion/pagos'
 
 // El SDK de mercadopago no tiene un cliente dedicado para el recurso
 // "authorized_payments" (los cobros recurrentes de una preapproval) — es el
@@ -44,12 +44,18 @@ async function buscarAuthorizedPaymentPorPreapproval(
   preapprovalId: string,
   paymentId: string,
 ): Promise<AuthorizedPaymentSearchItem | null> {
+  // Sin &limit — MP responde 400 "Invalid value for limit" en este
+  // endpoint (a diferencia de otros recursos de la API donde sí se acepta).
   const res = await fetch(
-    `https://api.mercadopago.com/authorized_payments/search?preapproval_id=${encodeURIComponent(preapprovalId)}&limit=50`,
+    `https://api.mercadopago.com/authorized_payments/search?preapproval_id=${encodeURIComponent(preapprovalId)}`,
     { headers: { Authorization: `Bearer ${mpAccessToken}` } },
   )
   if (!res.ok) {
-    throw new Error(`MP authorized_payments/search (preapproval ${preapprovalId}) respondió ${res.status}`)
+    // Confirmado en producción (30/11) que este endpoint devuelve 400 — se
+    // loguea el body para poder diagnosticar la causa real la próxima vez
+    // que dispare, en vez de solo el status.
+    const body = await res.text().catch(() => '')
+    throw new Error(`MP authorized_payments/search (preapproval ${preapprovalId}) respondió ${res.status}: ${body}`)
   }
   const data = (await res.json()) as { results?: AuthorizedPaymentSearchItem[] }
   const results = Array.isArray(data.results) ? data.results : []
@@ -78,27 +84,6 @@ async function resolverSuscripcionDePago(
     }
   }
   return null
-}
-
-async function guardarPagoSuscripcion(
-  db: ReturnType<typeof serviceClient>,
-  pago: {
-    terapeuta_id: string
-    suscripcion_id: string
-    mp_payment_id: string
-    mp_preapproval_id: string
-    plan: string | null
-    monto_bruto: number
-    monto_neto: number | null
-    estado: string
-    fecha_pago: string
-    raw: Record<string, unknown>
-  },
-) {
-  const { error } = await db.from('pagos_suscripcion').upsert(pago, { onConflict: 'mp_payment_id' })
-  if (error) {
-    console.error('[webhook suscripcion] error al guardar pago en pagos_suscripcion', pago.mp_payment_id, error)
-  }
 }
 
 function verificarFirmaMP(req: NextRequest, dataId: string): boolean {
@@ -133,6 +118,25 @@ async function obtenerProfile(db: ReturnType<typeof serviceClient>, terapeutaId:
   return data
 }
 
+// Al pausar/cancelar una preapproval vieja (ej. el cancel-en-MP que hace
+// procesar/route.ts al cambiar de plan) la cuenta real sigue activa por la
+// suscripción nueva — este webhook, que llega async y puede tardar, no debe
+// pisarla ni avisarle al usuario de un "problema de pago" que no existe.
+async function tieneOtraSuscripcionAuthorized(
+  db: ReturnType<typeof serviceClient>,
+  terapeutaId: string,
+  suscripcionIdExcluir: string,
+): Promise<boolean> {
+  const { data } = await db
+    .from('suscripciones')
+    .select('id')
+    .eq('terapeuta_id', terapeutaId)
+    .eq('estado', 'authorized')
+    .neq('id', suscripcionIdExcluir)
+    .limit(1)
+  return (data?.length ?? 0) > 0
+}
+
 export async function POST(req: NextRequest) {
   try {
     const rawBody = await req.text()
@@ -146,6 +150,16 @@ export async function POST(req: NextRequest) {
     if (body.type === 'subscription_authorized_payment') {
       const db = serviceClient()
       const authorizedPayment = await obtenerAuthorizedPayment(dataId)
+
+      if (!authorizedPayment.payment?.id) {
+        // Visto en producción (30/11): MP notifica subscription_authorized_payment
+        // antes de que el authorized_payment tenga el payment vinculado todavía.
+        // No hay nada confiable para guardar — MP reintenta este mismo evento
+        // (lo confirmamos) o llega el webhook "payment" por separado.
+        console.error('[webhook suscripcion] authorized_payment sin payment.id todavia', dataId, authorizedPayment.preapproval_id)
+        return NextResponse.json({ ok: true })
+      }
+
       const paymentId = String(authorizedPayment.payment.id)
 
       const { data: sub } = await db
@@ -159,26 +173,34 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ ok: true })
       }
 
-      // Monto neto: el recurso authorized_payments no lo trae, hay que pedir
-      // el Payment completo (transaction_details.net_received_amount).
-      let montoNeto: number | null = null
+      // El Payment completo es la fuente más confiable para monto neto,
+      // estado y fecha. El authorized_payment a veces llega con
+      // transaction_amount null (causó un 23502 al insertar monto_bruto
+      // null en producción el 30/11) — se usa como fallback, no como
+      // fuente primaria.
+      let paymentDetail: Awaited<ReturnType<InstanceType<typeof Payment>['get']>> | null = null
       try {
-        const paymentDetail = await new Payment(mpClient).get({ id: authorizedPayment.payment.id })
-        montoNeto = paymentDetail.transaction_details?.net_received_amount ?? null
+        paymentDetail = await new Payment(mpClient).get({ id: authorizedPayment.payment.id })
       } catch (err) {
-        console.error('[webhook suscripcion] no se pudo obtener el neto del payment', paymentId, err)
+        console.error('[webhook suscripcion] no se pudo obtener el payment', paymentId, err)
       }
 
-      await guardarPagoSuscripcion(db, {
+      const montoBruto = authorizedPayment.payment.transaction_amount ?? paymentDetail?.transaction_amount ?? null
+      if (montoBruto == null) {
+        console.error('[webhook suscripcion] no se pudo determinar monto_bruto, no se guarda', paymentId)
+        return NextResponse.json({ ok: true })
+      }
+
+      await registrarPagoSuscripcion(db, {
         terapeuta_id: sub.terapeuta_id,
         suscripcion_id: sub.id,
         mp_payment_id: paymentId,
         mp_preapproval_id: authorizedPayment.preapproval_id,
         plan: sub.plan,
-        monto_bruto: authorizedPayment.payment.transaction_amount,
-        monto_neto: montoNeto,
-        estado: authorizedPayment.payment.status,
-        fecha_pago: new Date().toISOString(),
+        monto_bruto: montoBruto,
+        monto_neto: paymentDetail?.transaction_details?.net_received_amount ?? null,
+        estado: authorizedPayment.payment.status ?? paymentDetail?.status ?? 'desconocido',
+        fecha_pago: paymentDetail?.date_approved ?? paymentDetail?.date_created ?? new Date().toISOString(),
         raw: authorizedPayment as unknown as Record<string, unknown>,
       })
 
@@ -200,13 +222,16 @@ export async function POST(req: NextRequest) {
       const resuelto = await resolverSuscripcionDePago(db, paymentId)
 
       if (!resuelto) {
-        // No es un cobro de suscripción KLIA (ej. un cobro del profesional a
-        // su paciente vía su propia cuenta de MP) — se ignora sin error.
-        console.log('[webhook suscripcion] payment sin suscripcion KLIA asociada, ignorado', paymentId)
+        // Puede ser un cobro ajeno a KLIA (ej. el profesional cobrándole a
+        // su paciente vía su propia cuenta de MP) — pero también puede ser
+        // un cobro de suscripción que no se pudo vincular por un error real
+        // (ver logs de resolverSuscripcionDePago arriba). No asumir que es
+        // ajeno sin mirar esos errores.
+        console.log('[webhook suscripcion] payment sin suscripcion KLIA resuelta (puede ser ajeno o un error de vinculacion, ver logs)', paymentId)
         return NextResponse.json({ ok: true })
       }
 
-      await guardarPagoSuscripcion(db, {
+      await registrarPagoSuscripcion(db, {
         terapeuta_id: resuelto.sub.terapeuta_id,
         suscripcion_id: resuelto.sub.id,
         mp_payment_id: paymentId,
@@ -215,17 +240,9 @@ export async function POST(req: NextRequest) {
         monto_bruto: paymentDetail.transaction_amount ?? 0,
         monto_neto: paymentDetail.transaction_details?.net_received_amount ?? null,
         estado: paymentDetail.status ?? 'desconocido',
-        fecha_pago: paymentDetail.date_approved ?? new Date().toISOString(),
+        fecha_pago: paymentDetail.date_approved ?? paymentDetail.date_created ?? new Date().toISOString(),
         raw: paymentDetail as unknown as Record<string, unknown>,
       })
-
-      if (paymentDetail.status === 'approved') {
-        try {
-          await avisarDatosFacturacion(db, resuelto.sub.terapeuta_id)
-        } catch (err) {
-          console.error('[webhook suscripcion] error en aviso de datos de facturación', resuelto.sub.terapeuta_id, err)
-        }
-      }
 
       return NextResponse.json({ ok: true })
     }
@@ -279,7 +296,7 @@ export async function POST(req: NextRequest) {
           enviarEmail({
             destinatario: profile.email,
             nombreDestinatario: profile.nombre ?? profile.email,
-            asunto: '¡Pago recibido! Tu suscripción a KLIA está activa',
+            asunto: '¡Pago recibido! Tu suscripción a Klia está activa',
             htmlContent: emailPagoExitoso(
               profile.nombre ?? profile.email,
               sub.plan ?? 'Premium',
@@ -298,11 +315,11 @@ export async function POST(req: NextRequest) {
 
       const { data: sub } = await db
         .from('suscripciones')
-        .select('terapeuta_id, plan')
+        .select('id, terapeuta_id, plan')
         .eq('mp_preapproval_id', preapprovalId)
         .single()
 
-      if (sub) {
+      if (sub && !(await tieneOtraSuscripcionAuthorized(db, sub.terapeuta_id, sub.id))) {
         await db
           .from('profiles')
           .update({ estado_cuenta: 'bloqueada' })
@@ -313,7 +330,7 @@ export async function POST(req: NextRequest) {
           enviarEmail({
             destinatario: profile.email,
             nombreDestinatario: profile.nombre ?? profile.email,
-            asunto: 'Problema con tu pago en KLIA',
+            asunto: 'Problema con tu pago en Klia',
             htmlContent: emailPagoFallido(profile.nombre ?? profile.email, sub.plan ?? 'Premium'),
           }).catch(() => {})
         }
@@ -326,11 +343,11 @@ export async function POST(req: NextRequest) {
 
       const { data: sub } = await db
         .from('suscripciones')
-        .select('terapeuta_id, suscripcion_fin')
+        .select('id, terapeuta_id, suscripcion_fin')
         .eq('mp_preapproval_id', preapprovalId)
         .single()
 
-      if (sub) {
+      if (sub && !(await tieneOtraSuscripcionAuthorized(db, sub.terapeuta_id, sub.id))) {
         await db
           .from('profiles')
           .update({ estado_cuenta: 'cancelada' })
@@ -344,7 +361,7 @@ export async function POST(req: NextRequest) {
           enviarEmail({
             destinatario: profile.email,
             nombreDestinatario: profile.nombre ?? profile.email,
-            asunto: 'Tu suscripción a KLIA fue cancelada',
+            asunto: 'Tu suscripción a Klia fue cancelada',
             htmlContent: emailSuscripcionCancelada(profile.nombre ?? profile.email, fechaAcceso),
           }).catch(() => {})
         }

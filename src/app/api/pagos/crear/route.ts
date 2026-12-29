@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
-import { enviarEmail } from '@/lib/brevo'
+import { enviarEmailPaciente } from '@/lib/brevo'
 import { emailPagoSesionPendiente } from '@/lib/email-templates'
 import { formatFechaHoraAR } from '@/lib/tz'
 import { getEffectiveTerapeutaIdServer } from '@/lib/auth/getEffectiveTerapeutaId'
@@ -125,6 +125,7 @@ export async function POST(req: NextRequest) {
         pacienteNombre: `${paciente.nombre as string} ${paciente.apellido as string}`,
         profesionalNombre: `${p.nombre as string} ${p.apellido as string}`,
         profesionalEspecialidad: (profile?.especialidad as string | null) ?? '',
+        profesionalEmail: (p.email as string | null) ?? null,
         fecha,
         hora,
         duracion: turno.duracion_min,
@@ -135,11 +136,12 @@ export async function POST(req: NextRequest) {
         venceAt,
         mensajePersonalizado: mensajePaciente,
       })
-      await enviarEmail({
+      await enviarEmailPaciente({
         destinatario: paciente.email as string,
         nombreDestinatario: `${paciente.nombre as string} ${paciente.apellido as string}`,
         asunto: `Tu sesión con ${p.nombre as string} ${p.apellido as string} — Completá el pago`,
         htmlContent: html,
+        profesional: { nombre: p.nombre as string, apellido: p.apellido as string, email: (p.email as string | null) ?? null },
       })
     } catch (e) {
       console.error('[pagos/crear] email error:', e)

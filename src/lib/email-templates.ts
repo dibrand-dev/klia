@@ -1,12 +1,25 @@
 import { construirLinkReservaPublica } from '@/lib/urls'
 
-function baseTemplate(contenido: string, titulo?: string): string {
+// contactoProfesional solo se pasa en mails dirigidos a un PACIENTE — cambia
+// el footer para que apunte a responder el mail (que llega al profesional
+// vía replyTo de enviarEmailPaciente) en vez de a hola@klia.com.ar, que el
+// paciente no tiene por qué conocer ni usar.
+function baseTemplate(contenido: string, titulo?: string, contactoProfesional?: { nombre: string; email: string }): string {
+  const footerContacto = contactoProfesional
+    ? `Para consultas, respondé este correo: le llega a ${contactoProfesional.nombre} (${contactoProfesional.email}).`
+    : `<a href="https://app.klia.com.ar" target="_blank" style="color:#001a48;text-decoration:none;font-weight:600;">app.klia.com.ar</a>
+        &nbsp;&nbsp;·&nbsp;&nbsp;
+        <a href="mailto:hola@klia.com.ar" style="color:#001a48;text-decoration:none;font-weight:600;">hola@klia.com.ar</a>`
+  const footerReceptor = contactoProfesional
+    ? `Recibís este mail porque sos paciente de ${contactoProfesional.nombre}.`
+    : 'Recibís este mail porque tenés una cuenta activa en Klia.'
+
   return `<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
 <html xmlns="http://www.w3.org/1999/xhtml" lang="es">
 <head>
   <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>${titulo || 'KLIA'}</title>
+  <title>${titulo || 'Klia'}</title>
 </head>
 <body style="margin:0;padding:0;background-color:#ffffff;">
 <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="background-color:#ffffff;">
@@ -16,7 +29,7 @@ function baseTemplate(contenido: string, titulo?: string): string {
     <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="600" style="max-width:600px;width:100%;">
       <tr><td align="center" style="padding:8px 0 24px 0;">
         <a href="https://app.klia.com.ar" target="_blank" style="text-decoration:none;border:0;">
-          <img src="https://app.klia.com.ar/logo-email.png" width="160" height="80" alt="KLIA"
+          <img src="https://app.klia.com.ar/logo-email.png" width="160" height="80" alt="Klia"
                style="display:block;width:160px;height:auto;max-width:160px;border:0;outline:none;" />
         </a>
       </td></tr>
@@ -34,15 +47,13 @@ function baseTemplate(contenido: string, titulo?: string): string {
     <!-- Footer -->
     <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="600" style="max-width:600px;width:100%;">
       <tr><td align="center" style="padding:28px 24px 8px;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.6;color:#6b7180;">
-        <a href="https://app.klia.com.ar" target="_blank" style="color:#001a48;text-decoration:none;font-weight:600;">app.klia.com.ar</a>
-        &nbsp;&nbsp;·&nbsp;&nbsp;
-        <a href="mailto:hola@klia.com.ar" style="color:#001a48;text-decoration:none;font-weight:600;">hola@klia.com.ar</a>
+        ${footerContacto}
       </td></tr>
       <tr><td align="center" style="padding:6px 24px;font-family:Arial,Helvetica,sans-serif;font-size:11px;color:#8a90a0;">
-        © 2026 KLIA Health Tech. Todos los derechos reservados.
+        © 2026 Klia Health Tech. Todos los derechos reservados.
       </td></tr>
       <tr><td align="center" style="padding:4px 24px 0;font-family:Arial,Helvetica,sans-serif;font-size:11px;color:#8a90a0;">
-        Recibís este mail porque tenés una cuenta activa en KLIA.
+        ${footerReceptor}
       </td></tr>
     </table>
 
@@ -94,7 +105,7 @@ export function emailConfirmacionCuenta(nombre: string, urlConfirmacion: string)
   return baseTemplate(`
     ${icon('✉️', '#eff6ff')}
     ${h1('Confirmá tu cuenta')}
-    ${para(`Hola <strong style="color:#2b2f38;font-weight:600;">${nombre}</strong>, gracias por registrarte en KLIA.<br>Para activar tu cuenta hacé clic en el botón de abajo.`)}
+    ${para(`Hola <strong style="color:#2b2f38;font-weight:600;">${nombre}</strong>, gracias por registrarte en Klia.<br>Para activar tu cuenta hacé clic en el botón de abajo.`)}
     ${cta('Confirmar mi cuenta', urlConfirmacion)}
     <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="margin-top:28px;border-top:1px solid #e8eaf0;">
       <tr><td style="padding:24px 0 0;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.6;color:#7a7f8a;text-align:center;">
@@ -102,16 +113,16 @@ export function emailConfirmacionCuenta(nombre: string, urlConfirmacion: string)
         <a href="${urlConfirmacion}" style="color:#2563EB;word-break:break-all;font-size:11px;">${urlConfirmacion}</a>
       </td></tr>
     </table>
-  `, 'Confirmá tu cuenta — KLIA')
+  `, 'Confirmá tu cuenta — Klia')
 }
 
 export function emailBienvenida(nombre: string, diasPrueba: number): string {
   return baseTemplate(`
     ${icon('🎉', '#f0fdf4')}
-    ${h1(`¡Bienvenido a KLIA, ${nombre}!`)}
+    ${h1(`¡Bienvenido a Klia, ${nombre}!`)}
     ${para(`Tu cuenta está activa. Tenés <strong style="color:#2b2f38;">${diasPrueba} días de prueba gratuita</strong> con acceso completo a todas las funcionalidades.`)}
     ${infoBox(`
-      <p style="margin:0 0 12px;font-family:Arial,Helvetica,sans-serif;font-size:13px;font-weight:700;color:#0f3a27;">¿Qué podés hacer en KLIA?</p>
+      <p style="margin:0 0 12px;font-family:Arial,Helvetica,sans-serif;font-size:13px;font-weight:700;color:#0f3a27;">¿Qué podés hacer en Klia?</p>
       <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
         <tr><td style="padding:4px 0;font-family:Arial,Helvetica,sans-serif;font-size:13px;color:#1d4a36;">✓ &nbsp;Gestionar tu agenda y turnos online</td></tr>
         <tr><td style="padding:4px 0;font-family:Arial,Helvetica,sans-serif;font-size:13px;color:#1d4a36;">✓ &nbsp;Llevar fichas clínicas de cada paciente</td></tr>
@@ -122,19 +133,19 @@ export function emailBienvenida(nombre: string, diasPrueba: number): string {
     `, '#e8f6ee', '#1f8a5b', '#1d4a36')}
     ${cta('Ir a mi consultorio', 'https://app.klia.com.ar/dashboard')}
     ${help('¿Tenés dudas? Escribinos a <a href="mailto:hola@klia.com.ar" style="color:#2563EB;text-decoration:none;font-weight:600;">hola@klia.com.ar</a>')}
-  `, '¡Bienvenido a KLIA!')
+  `, '¡Bienvenido a Klia!')
 }
 
 export function emailTrialDia7(nombre: string): string {
   return baseTemplate(`
     ${icon('🎉', '#f0fdf4')}
-    ${h1('Llevás una semana en KLIA')}
+    ${h1('Llevás una semana en Klia')}
     ${para(`Hola <strong style="color:#2b2f38;font-weight:600;">${nombre}</strong>, ¿cómo te está yendo con tu consultorio?`)}
-    ${para('Ya pasó una semana desde que empezaste tu prueba. Esperamos que KLIA te esté ayudando a ahorrar tiempo.')}
-    ${infoBox('💡&nbsp; Todavía te quedan <strong style="color:#0f3a27;">14 días</strong> para explorar todo lo que KLIA tiene para ofrecerte — agenda, cobros, fichas clínicas y más.', '#e8f6ee', '#1f8a5b', '#1d4a36')}
+    ${para('Ya pasó una semana desde que empezaste tu prueba. Esperamos que Klia te esté ayudando a ahorrar tiempo.')}
+    ${infoBox('💡&nbsp; Todavía te quedan <strong style="color:#0f3a27;">14 días</strong> para explorar todo lo que Klia tiene para ofrecerte — agenda, cobros, fichas clínicas y más.', '#e8f6ee', '#1f8a5b', '#1d4a36')}
     ${cta('Ver planes y contratar &rarr;', 'https://app.klia.com.ar/planes')}
     ${help('¿Tenés dudas? Escribinos a <a href="mailto:hola@klia.com.ar" style="color:#2563EB;text-decoration:none;font-weight:600;">hola@klia.com.ar</a>')}
-  `, 'Llevás una semana en KLIA — KLIA')
+  `, 'Llevás una semana en Klia — Klia')
 }
 
 export function emailTrialDia14(nombre: string): string {
@@ -146,52 +157,52 @@ export function emailTrialDia14(nombre: string): string {
     ${infoBox('💡&nbsp; El <strong style="color:#0f3a27;">Plan Esencial</strong> arranca desde <strong style="color:#0f3a27;">$15.000/mes</strong> — menos de lo que cobrás por una sesión.', '#e8f6ee', '#1f8a5b', '#1d4a36')}
     ${cta('Ver planes y contratar &rarr;', 'https://app.klia.com.ar/planes')}
     ${help('¿Tenés dudas sobre qué plan elegir? Escribinos a <a href="mailto:hola@klia.com.ar" style="color:#2563EB;text-decoration:none;font-weight:600;">hola@klia.com.ar</a> y te ayudamos.')}
-  `, 'Te quedan 7 días de prueba — KLIA')
+  `, 'Te quedan 7 días de prueba — Klia')
 }
 
 export function emailTrialPorVencer(nombre: string, diasRestantes: number): string {
   return baseTemplate(`
     ${icon('⏰', '#fff4d1')}
     ${h1('Te quedan 3 días de prueba')}
-    ${para(`Hola <strong style="color:#2b2f38;font-weight:600;">${nombre}</strong>, tu prueba gratuita de KLIA vence en <strong style="color:#d97706;">${diasRestantes} día${diasRestantes !== 1 ? 's' : ''}</strong>.`)}
-    ${infoBox('Para seguir usando KLIA sin interrupciones, elegí un plan antes de que venza el período de prueba. No perderás ningún dato ni configuración.', '#fffbeb', '#d97706', '#92400e')}
+    ${para(`Hola <strong style="color:#2b2f38;font-weight:600;">${nombre}</strong>, tu prueba gratuita de Klia vence en <strong style="color:#d97706;">${diasRestantes} día${diasRestantes !== 1 ? 's' : ''}</strong>.`)}
+    ${infoBox('Para seguir usando Klia sin interrupciones, elegí un plan antes de que venza el período de prueba. No perderás ningún dato ni configuración.', '#fffbeb', '#d97706', '#92400e')}
     ${cta('Ver planes y contratar &rarr;', 'https://app.klia.com.ar/planes')}
     ${help('¿Preguntas sobre los planes? <a href="mailto:hola@klia.com.ar" style="color:#2563EB;text-decoration:none;font-weight:600;">hola@klia.com.ar</a>')}
-  `, 'Te quedan 3 días de prueba — KLIA')
+  `, 'Te quedan 3 días de prueba — Klia')
 }
 
 export function emailTrialDia20(nombre: string): string {
   return baseTemplate(`
     ${icon('⏰', '#fff4d1')}
     ${h1('Mañana vence tu prueba')}
-    ${para(`Hola <strong style="color:#2b2f38;font-weight:600;">${nombre}</strong>, tu período de prueba de KLIA <strong style="color:#dc2626;">vence mañana</strong>.`)}
+    ${para(`Hola <strong style="color:#2b2f38;font-weight:600;">${nombre}</strong>, tu período de prueba de Klia <strong style="color:#dc2626;">vence mañana</strong>.`)}
     ${infoBox('⚠️&nbsp; Si no elegís un plan, perderás el acceso al día siguiente. Tus datos quedan guardados — podés reactivar cuando quieras.', '#fef2f2', '#dc2626', '#991b1b')}
     ${cta('Suscribirme ahora &rarr;', 'https://app.klia.com.ar/planes')}
     ${help('¿Necesitás ayuda para elegir? <a href="mailto:hola@klia.com.ar" style="color:#2563EB;text-decoration:none;font-weight:600;">hola@klia.com.ar</a>')}
-  `, 'Mañana vence tu prueba — KLIA')
+  `, 'Mañana vence tu prueba — Klia')
 }
 
 export function emailInactividadTrial(nombre: string): string {
   return baseTemplate(`
     ${icon('👋', '#eff6ff')}
-    ${h1('¿Necesitás una mano con KLIA?')}
+    ${h1('¿Necesitás una mano con Klia?')}
     ${para(`Hola <strong style="color:#2b2f38;font-weight:600;">${nombre}</strong>, notamos que hace unos días no entrás a tu cuenta.`)}
     ${para('Sabemos que armar el consultorio online lleva su tiempo — si te trabaste en algo o tenés alguna duda, queremos ayudarte a resolverlo, no venderte nada.')}
     ${infoBox('💬&nbsp; Coordiná una llamada corta con nosotros, o escribinos directo por WhatsApp — te acompañamos a terminar de configurar tu cuenta.', '#eff6ff', '#2563EB', '#1e3a8a')}
     ${cta('Agendar una llamada &rarr;', 'https://calendar.app.google/o1NGMJwLDPSpNrmH9')}
     ${help('¿Preferís WhatsApp? Escribinos a <a href="https://wa.me/5491165939115" style="color:#2563EB;text-decoration:none;font-weight:600;">+54 9 11 6593-9115</a>')}
-  `, '¿Necesitás una mano con KLIA? — KLIA')
+  `, '¿Necesitás una mano con Klia? — Klia')
 }
 
 export function emailCuentaBloqueada(nombre: string): string {
   return baseTemplate(`
     ${icon('🔒', '#fef2f2')}
     ${h1('Tu cuenta está pausada')}
-    ${para(`Hola <strong style="color:#2b2f38;font-weight:600;">${nombre}</strong>, tu período de prueba gratuita de KLIA venció y tu cuenta fue suspendida temporalmente.`)}
+    ${para(`Hola <strong style="color:#2b2f38;font-weight:600;">${nombre}</strong>, tu período de prueba gratuita de Klia venció y tu cuenta fue suspendida temporalmente.`)}
     ${infoBox('Tus datos están seguros. Para reactivar el acceso elegí un plan y tu consultorio quedará disponible de inmediato.', '#fef2f2', '#dc2626', '#991b1b')}
     ${cta('Reactivar mi cuenta', 'https://app.klia.com.ar/planes')}
     ${help('¿Necesitás ayuda? <a href="mailto:hola@klia.com.ar" style="color:#2563EB;text-decoration:none;font-weight:600;">hola@klia.com.ar</a>')}
-  `, 'Tu cuenta está pausada — KLIA')
+  `, 'Tu cuenta está pausada — Klia')
 }
 
 export function emailPagoExitoso(
@@ -205,7 +216,7 @@ export function emailPagoExitoso(
   return baseTemplate(`
     ${icon('✅', '#f0fdf4')}
     ${h1('¡Pago confirmado!')}
-    ${para(`Hola <strong style="color:#2b2f38;font-weight:600;">${nombre}</strong>, confirmamos que recibimos tu pago. Tu suscripción a KLIA está activa.`)}
+    ${para(`Hola <strong style="color:#2b2f38;font-weight:600;">${nombre}</strong>, confirmamos que recibimos tu pago. Tu suscripción a Klia está activa.`)}
     <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="background-color:#f7f9fb;border-radius:10px;margin-top:28px;">
       <tr><td style="padding:20px 24px;">
         <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
@@ -230,25 +241,34 @@ export function emailPagoExitoso(
     </table>
     ${cta('Ir a mi consultorio', 'https://app.klia.com.ar/dashboard')}
     ${help('Podés gestionar tu suscripción en <a href="https://app.klia.com.ar/ajustes/suscripcion" style="color:#2563EB;text-decoration:none;font-weight:600;">Ajustes → Suscripción</a>')}
-  `, '¡Pago confirmado! — KLIA')
+  `, '¡Pago confirmado! — Klia')
 }
 
 export function emailDatosFacturacion({ nombre }: { nombre: string }): string {
   return baseTemplate(`
     ${icon('🧾', '#eff6ff')}
     ${h1('Completá tus datos de facturación')}
-    ${para(`Hola <strong style="color:#2b2f38;font-weight:600;">${nombre}</strong>, gracias por tu suscripción a KLIA.`)}
+    ${para(`Hola <strong style="color:#2b2f38;font-weight:600;">${nombre}</strong>, gracias por tu suscripción a Klia.`)}
     ${para('Para poder emitirte la factura necesitamos que completes tu CUIT, tu condición frente al IVA y tu razón social.')}
     ${cta('Cargar mis datos', 'https://app.klia.com.ar/ajustes')}
     ${help('Podés completarlos cuando quieras en Ajustes → Perfil profesional.')}
-  `, 'Completá tus datos de facturación — KLIA')
+  `, 'Completá tus datos de facturación — Klia')
 }
 
-export function emailPagoFallido(nombre: string, plan: string): string {
+// fechaLimite solo se pasa cuando la cuenta acaba de entrar en mora (ver
+// src/lib/suscripcion/mora.ts) — ahí sí sabemos desde cuándo corre la
+// gracia y hasta cuándo. La rama 'paused' del webhook de MP no tiene esa
+// fecha (MP ya pausó la suscripción, no hay gracia que ofrecer) y conserva
+// el texto original.
+export function emailPagoFallido(nombre: string, plan: string, fechaLimite?: string): string {
   return baseTemplate(`
     ${icon('⚠️', '#fffbeb')}
-    ${h1('No pudimos procesar tu pago')}
-    ${para(`Hola <strong style="color:#2b2f38;font-weight:600;">${nombre}</strong>, no pudimos procesar el pago de tu suscripción al plan <strong style="color:#2b2f38;">${plan}</strong>.`)}
+    ${h1(fechaLimite ? 'No pudimos cobrar tu suscripción' : 'No pudimos procesar tu pago')}
+    ${para(
+      fechaLimite
+        ? `Hola <strong style="color:#2b2f38;font-weight:600;">${nombre}</strong>, no pudimos procesar el cobro de tu plan <strong style="color:#2b2f38;">${plan}</strong>. Vamos a reintentarlo. Si no se acredita antes del <strong style="color:#2b2f38;">${fechaLimite}</strong>, tu cuenta quedará suspendida.`
+        : `Hola <strong style="color:#2b2f38;font-weight:600;">${nombre}</strong>, no pudimos procesar el pago de tu suscripción al plan <strong style="color:#2b2f38;">${plan}</strong>.`
+    )}
     ${infoBox(`
       <p style="margin:0 0 10px;font-family:Arial,Helvetica,sans-serif;font-size:13px;font-weight:700;color:#92400e;">¿Qué podés hacer?</p>
       <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
@@ -259,7 +279,7 @@ export function emailPagoFallido(nombre: string, plan: string): string {
     `, '#fffbeb', '#d97706', '#92400e')}
     ${cta('Gestionar suscripción', 'https://app.klia.com.ar/ajustes/suscripcion')}
     ${help('¿Necesitás ayuda? <a href="mailto:hola@klia.com.ar" style="color:#2563EB;text-decoration:none;font-weight:600;">hola@klia.com.ar</a>')}
-  `, 'No pudimos procesar tu pago — KLIA')
+  `, fechaLimite ? 'No pudimos cobrar tu suscripción a Klia' : 'No pudimos procesar tu pago — Klia')
 }
 
 export function emailResumenCobros(params: {
@@ -345,29 +365,29 @@ export function emailResumenCobros(params: {
       </td></tr>
     </table>
   `
-  return baseTemplate(contenido, `Resumen de sesiones — ${params.mes}`)
+  return baseTemplate(contenido, `Resumen de sesiones — ${params.mes}`, params.profesionalEmail ? { nombre: params.profesionalNombre, email: params.profesionalEmail } : undefined)
 }
 
 export function emailSuscripcionCancelada(nombre: string, fechaAcceso: string): string {
   return baseTemplate(`
     ${icon('👋', '#f1f5f9')}
     ${h1('Tu suscripción fue cancelada')}
-    ${para(`Hola <strong style="color:#2b2f38;font-weight:600;">${nombre}</strong>, confirmamos la cancelación de tu suscripción a KLIA.`)}
-    ${infoBox(`Vas a poder seguir usando KLIA hasta el <strong style="color:#334155;">${fechaAcceso}</strong>. A partir de esa fecha tu acceso quedará suspendido, pero todos tus datos se conservarán.`, '#f1f5f9', '#94a3b8', '#475569')}
+    ${para(`Hola <strong style="color:#2b2f38;font-weight:600;">${nombre}</strong>, confirmamos la cancelación de tu suscripción a Klia.`)}
+    ${infoBox(`Vas a poder seguir usando Klia hasta el <strong style="color:#334155;">${fechaAcceso}</strong>. A partir de esa fecha tu acceso quedará suspendido, pero todos tus datos se conservarán.`, '#f1f5f9', '#94a3b8', '#475569')}
     ${para('Si querés reactivar tu cuenta en el futuro, podés hacerlo desde Ajustes → Suscripción.<br>Lamentamos verte partir — si querés contarnos el motivo, escribinos.')}
     ${help('<a href="mailto:hola@klia.com.ar" style="color:#2563EB;text-decoration:none;font-weight:600;">hola@klia.com.ar</a>')}
-  `, 'Tu suscripción fue cancelada — KLIA')
+  `, 'Tu suscripción fue cancelada — Klia')
 }
 
 export function emailCuentaEliminada(nombre: string): string {
   return baseTemplate(`
     ${icon('👋', '#f1f5f9')}
     ${h1('Tu cuenta fue dada de baja')}
-    ${para(`Hola <strong style="color:#2b2f38;font-weight:600;">${nombre}</strong>, confirmamos que tu cuenta de KLIA fue dada de baja. Tu acceso quedó bloqueado de inmediato.`)}
+    ${para(`Hola <strong style="color:#2b2f38;font-weight:600;">${nombre}</strong>, confirmamos que tu cuenta de Klia fue dada de baja. Tu acceso quedó bloqueado de inmediato.`)}
     ${infoBox('Tus datos clínicos y de pagos se conservan por el plazo que exige la normativa vigente, según nuestra política de privacidad — no se eliminan de nuestros sistemas en este momento.', '#f1f5f9', '#94a3b8', '#475569')}
     ${para('Si querés reactivar tu cuenta o tenés alguna consulta, escribinos.')}
     ${help('<a href="mailto:hola@klia.com.ar" style="color:#2563EB;text-decoration:none;font-weight:600;">hola@klia.com.ar</a>')}
-  `, 'Tu cuenta fue dada de baja — KLIA')
+  `, 'Tu cuenta fue dada de baja — Klia')
 }
 
 export function emailInvitacionColaboradora(
@@ -378,8 +398,8 @@ export function emailInvitacionColaboradora(
   const saludo = nombreColaboradora ? `Hola ${nombreColaboradora}` : 'Hola'
   return baseTemplate(`
     ${icon('👋', '#eff6ff')}
-    ${h1('Te invitaron a colaborar en KLIA')}
-    ${para(`${saludo}, <strong style="color:#2b2f38;font-weight:600;">${nombreProfesional}</strong> te invitó a colaborar como asistente en su consultorio dentro de KLIA.`)}
+    ${h1('Te invitaron a colaborar en Klia')}
+    ${para(`${saludo}, <strong style="color:#2b2f38;font-weight:600;">${nombreProfesional}</strong> te invitó a colaborar como asistente en su consultorio dentro de Klia.`)}
     ${infoBox(`
       <p style="margin:0 0 10px;font-family:Arial,Helvetica,sans-serif;font-size:13px;font-weight:700;color:#1e3a8a;">Vas a poder:</p>
       <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
@@ -397,7 +417,7 @@ export function emailInvitacionColaboradora(
         <a href="${urlInvitacion}" style="color:#2563EB;word-break:break-all;font-size:11px;">${urlInvitacion}</a>
       </td></tr>
     </table>
-  `, `${nombreProfesional} te invitó a colaborar en KLIA`)
+  `, `${nombreProfesional} te invitó a colaborar en Klia`)
 }
 
 // ── Payment flow templates ────────────────────────────────────────────
@@ -447,6 +467,7 @@ export function emailPagoSesionPendiente(params: {
   pacienteNombre: string
   profesionalNombre: string
   profesionalEspecialidad: string
+  profesionalEmail: string | null
   fecha: string
   hora: string
   duracion: number
@@ -473,13 +494,14 @@ export function emailPagoSesionPendiente(params: {
     ${sessionDetailBox(params)}
     ${ctaMP('Pagar sesión', payUrl)}
     ${infoBox(`${sinLimite ? '⏳ Completá el pago para confirmar tu lugar.' : `⏳ Tenés hasta el <strong style="color:#334155;">${venceFmt}</strong> para completar el pago y confirmar tu lugar.`}${params.mensajePersonalizado ? `<br><br>💬 Mensaje de tu profesional: <em>${params.mensajePersonalizado}</em>` : ''}`, '#FFF7ED', '#F59E0B', '#92400E')}
-    ${help(`Dudas: <a href="mailto:hola@klia.com.ar" style="color:#2563EB;text-decoration:none;font-weight:600;">hola@klia.com.ar</a>`)}
-  `, 'Confirmá tu sesión — KLIA')
+    ${help('¿Dudas o cambios? Respondé este correo.')}
+  `, 'Confirmá tu sesión — Klia', params.profesionalEmail ? { nombre: params.profesionalNombre, email: params.profesionalEmail } : undefined)
 }
 
 export function emailPagoSesionConfirmada(params: {
   pacienteNombre: string
   profesionalNombre: string
+  profesionalEmail: string | null
   fecha: string
   hora: string
   duracion: number
@@ -506,8 +528,8 @@ export function emailPagoSesionConfirmada(params: {
     ${sessionDetailBox(params)}
     ${meetBlock}
     ${infoBox(`✅ Pago de <strong style="color:#334155;">$${montoFmt} ${params.moneda}</strong> recibido correctamente.${videollamadaNote}`, '#F0FDF4', '#22C55E', '#166534')}
-    ${help(`Dudas: <a href="mailto:hola@klia.com.ar" style="color:#2563EB;text-decoration:none;font-weight:600;">hola@klia.com.ar</a>`)}
-  `, 'Sesión confirmada — KLIA')
+    ${help('¿Dudas o cambios? Respondé este correo.')}
+  `, 'Sesión confirmada — Klia', params.profesionalEmail ? { nombre: params.profesionalNombre, email: params.profesionalEmail } : undefined)
 }
 
 export function emailPagoRecibidoTurnoCancelado(params: {
@@ -524,7 +546,7 @@ export function emailPagoRecibidoTurnoCancelado(params: {
     ${para(`Recibiste un pago de <strong style="color:#2b2f38;font-weight:600;">${params.moneda} ${montoFmt}</strong> de <strong style="color:#2b2f38;font-weight:600;">${params.pacienteNombre}</strong>, correspondiente al turno del ${params.fecha} a las ${params.hora} hs, que ya estaba cancelado.`)}
     ${infoBox('Este pago quedó registrado en el sistema. Resolvelo directamente con el paciente (devolución o reprogramación).', '#FFFBEB', '#F59E0B', '#92400E')}
     ${help(`Dudas: <a href="mailto:hola@klia.com.ar" style="color:#2563EB;text-decoration:none;font-weight:600;">hola@klia.com.ar</a>`)}
-  `, 'Pago recibido — turno cancelado — KLIA')
+  `, 'Pago recibido — turno cancelado — Klia')
 }
 
 export function emailSobreturnoReservaPublica(params: {
@@ -538,7 +560,7 @@ export function emailSobreturnoReservaPublica(params: {
     ${para(`<strong style="color:#2b2f38;font-weight:600;">${params.pacienteNombre}</strong> pagó y confirmó una sesión para el ${params.fecha} a las ${params.hora} hs, pero ese horario ya estaba ocupado por otro turno al momento de aprobarse el pago.`)}
     ${infoBox('El turno se creó igual, marcado como sobreturno, para no perder un pago ya realizado. Revisalo en tu Agenda y coordiná con los pacientes involucrados si hace falta.', '#FFFBEB', '#F59E0B', '#92400E')}
     ${help(`Dudas: <a href="mailto:hola@klia.com.ar" style="color:#2563EB;text-decoration:none;font-weight:600;">hola@klia.com.ar</a>`)}
-  `, 'Sobreturno por reserva online — KLIA')
+  `, 'Sobreturno por reserva online — Klia')
 }
 
 export function emailLimitePacientesReservaPublica(params: {
@@ -558,13 +580,14 @@ export function emailLimitePacientesReservaPublica(params: {
     ${infoBox('El pago quedó registrado. Para resolverlo, pasá a un plan pago (podés hacerlo ahora mismo y confirmar el turno) o archivá un paciente para liberar un lugar. Si preferís, también podés devolver el pago y coordinar directamente con el paciente.', '#FFFBEB', '#F59E0B', '#92400E')}
     ${cta('Ver planes &rarr;', 'https://app.klia.com.ar/planes')}
     ${help(`Dudas: <a href="mailto:hola@klia.com.ar" style="color:#2563EB;text-decoration:none;font-weight:600;">hola@klia.com.ar</a>`)}
-  `, 'Límite de pacientes alcanzado — KLIA')
+  `, 'Límite de pacientes alcanzado — Klia')
 }
 
 export function emailPagoSesionRechazada(params: {
   destinatario: 'paciente' | 'profesional'
   pacienteNombre: string
   profesionalNombre: string
+  profesionalEmail?: string | null
   fecha: string
   hora: string
 }): string {
@@ -582,13 +605,17 @@ export function emailPagoSesionRechazada(params: {
         : `El turno fue liberado en tu agenda. Podés contactar al paciente si lo considerás necesario.`,
       '#FEF2F2', '#EF4444', '#991B1B'
     )}
-    ${help(`Dudas: <a href="mailto:hola@klia.com.ar" style="color:#2563EB;text-decoration:none;font-weight:600;">hola@klia.com.ar</a>`)}
-  `, 'Sesión cancelada — KLIA')
+    ${esPaciente
+      ? help('¿Dudas o cambios? Respondé este correo.')
+      : help(`Dudas: <a href="mailto:hola@klia.com.ar" style="color:#2563EB;text-decoration:none;font-weight:600;">hola@klia.com.ar</a>`)
+    }
+  `, 'Sesión cancelada — Klia', (esPaciente && params.profesionalEmail) ? { nombre: params.profesionalNombre, email: params.profesionalEmail } : undefined)
 }
 
 export function emailPagoSesionVencida(params: {
   pacienteNombre: string
   profesionalNombre: string
+  profesionalEmail: string | null
   fecha: string
 }): string {
   return baseTemplate(`
@@ -596,13 +623,14 @@ export function emailPagoSesionVencida(params: {
     ${h1('Tu reserva venció')}
     ${para(`Hola <strong style="color:#2b2f38;font-weight:600;">${params.pacienteNombre}</strong>, el tiempo para completar el pago de tu sesión del ${params.fecha} con <strong style="color:#2b2f38;font-weight:600;">${params.profesionalNombre}</strong> expiró.`)}
     ${infoBox('Tu lugar fue liberado. Si querés agendar una nueva sesión, contactá directamente a tu profesional.', '#FFFBEB', '#F59E0B', '#92400E')}
-    ${help(`Dudas: <a href="mailto:hola@klia.com.ar" style="color:#2563EB;text-decoration:none;font-weight:600;">hola@klia.com.ar</a>`)}
-  `, 'Tu reserva venció — KLIA')
+    ${help('¿Dudas o cambios? Respondé este correo.')}
+  `, 'Tu reserva venció — Klia', params.profesionalEmail ? { nombre: params.profesionalNombre, email: params.profesionalEmail } : undefined)
 }
 
 export function emailTurnoTransferenciaVencido(params: {
   pacienteNombre: string
   profesionalNombre: string
+  profesionalEmail: string | null
   fecha: string
   bookingSlug: string | null
 }): string {
@@ -613,15 +641,15 @@ export function emailTurnoTransferenciaVencido(params: {
     ${para(`Hola <strong style="color:#2b2f38;font-weight:600;">${params.pacienteNombre}</strong>, no recibimos el comprobante de tu transferencia a tiempo para tu sesión del ${params.fecha} con <strong style="color:#2b2f38;font-weight:600;">${params.profesionalNombre}</strong>.`)}
     ${infoBox('Tu horario fue liberado. Si todavía querés agendar, podés volver a reservar cuando quieras.', '#FFFBEB', '#F59E0B', '#92400E')}
     ${reservarUrl ? cta('Reservar de nuevo &rarr;', reservarUrl) : ''}
-    ${help(`Dudas: <a href="mailto:hola@klia.com.ar" style="color:#2563EB;text-decoration:none;font-weight:600;">hola@klia.com.ar</a>`)}
-  `, 'Tu reserva venció — KLIA')
+    ${help('¿Dudas o cambios? Respondé este correo.')}
+  `, 'Tu reserva venció — Klia', params.profesionalEmail ? { nombre: params.profesionalNombre, email: params.profesionalEmail } : undefined)
 }
 
 export function emailRecuperacionContrasena(nombre: string, resetUrl: string): string {
   return baseTemplate(`
     ${icon('🔐', '#EFF6FF')}
     ${h1('Recuperá tu contraseña')}
-    ${para(`Hola <strong style="color:#2b2f38;font-weight:600;">${nombre}</strong>, recibimos una solicitud para restablecer la contraseña de tu cuenta en KLIA. Hacé click en el botón para crear una nueva.`)}
+    ${para(`Hola <strong style="color:#2b2f38;font-weight:600;">${nombre}</strong>, recibimos una solicitud para restablecer la contraseña de tu cuenta en Klia. Hacé click en el botón para crear una nueva.`)}
     ${cta('Crear nueva contraseña', resetUrl)}
     <hr style="border:none;border-top:1px solid #e0e3e5;margin:32px 0;" />
     <p style="margin:0;font-size:12px;color:#747782;text-align:center;">
@@ -630,7 +658,7 @@ export function emailRecuperacionContrasena(nombre: string, resetUrl: string): s
     <p style="margin:8px 0 0;font-size:12px;color:#747782;text-align:center;">
       Este link expira en 24 horas.
     </p>
-  `, 'Recuperá tu contraseña en KLIA')
+  `, 'Recuperá tu contraseña en Klia')
 }
 
 // ── Booking public flow ───────────────────────────────────────────────────────
@@ -638,6 +666,7 @@ export function emailRecuperacionContrasena(nombre: string, resetUrl: string): s
 export function emailBookingConfirmacion(params: {
   pacienteNombre: string
   profesionalNombre: string
+  profesionalEmail: string | null
   especialidad: string
   tipo: string        // 'Sesión' | 'Entrevista inicial'
   fecha: string       // formatted, e.g. "martes 27 de mayo de 2026"
@@ -751,14 +780,15 @@ export function emailBookingConfirmacion(params: {
       <p style="margin:6px 0 0;font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#2d6a4f;">Guardá este código como comprobante de tu reserva.</p>
     `, '#f0fdf4', '#10b981', '#1d4a36') : ''}
 
-    ${help('¿Necesitás cancelar o reprogramar? Contactá directamente al profesional o escribinos a <a href="mailto:hola@klia.com.ar" style="color:#2563EB;text-decoration:none;font-weight:600;">hola@klia.com.ar</a>')}
-  `, `¡Reserva confirmada! — ${params.tipo} con ${params.profesionalNombre}`)
+    ${help('¿Dudas o cambios? Respondé este correo.')}
+  `, `¡Reserva confirmada! — ${params.tipo} con ${params.profesionalNombre}`, params.profesionalEmail ? { nombre: params.profesionalNombre, email: params.profesionalEmail } : undefined)
 }
 
 export function emailRecordatorioTurno({
   pacienteNombre,
   profesionalNombre,
   profesionalEspecialidad,
+  profesionalEmail,
   fecha,
   hora,
   duracion,
@@ -770,6 +800,7 @@ export function emailRecordatorioTurno({
   pacienteNombre: string
   profesionalNombre: string
   profesionalEspecialidad: string
+  profesionalEmail: string | null
   fecha: string
   hora: string
   duracion: number
@@ -843,7 +874,7 @@ export function emailRecordatorioTurno({
     </table>
 
     ${help('Si cancelás, tu horario queda libre para que otro paciente lo pueda tomar.')}
-  `, 'Recordatorio de sesión — KLIA')
+  `, 'Recordatorio de sesión — Klia', profesionalEmail ? { nombre: profesionalNombre, email: profesionalEmail } : undefined)
 }
 
 export function emailTurnoCanceladoPorPaciente(params: {
@@ -885,12 +916,13 @@ export function emailAutorizacionesPorVencer(
     <ul style="margin:20px 0 0;padding:0 0 0 20px;text-align:left;">${lista}</ul>
     ${infoBox('Revisá si hace falta gestionar la renovación con la obra social antes de la fecha de vencimiento.', '#fffbeb', '#d97706', '#92400e')}
     ${cta('Ver pacientes &rarr;', 'https://app.klia.com.ar/pacientes')}
-  `, 'Autorizaciones de obra social por vencer — KLIA')
+  `, 'Autorizaciones de obra social por vencer — Klia')
 }
 
 export function emailPlanAlimentarioCompartido(params: {
   pacienteNombre: string
   profesionalNombre: string
+  profesionalEmail: string | null
   planUrl: string
   mensajePersonalizado: string
 }): string {
@@ -907,12 +939,13 @@ export function emailPlanAlimentarioCompartido(params: {
         <a href="${params.planUrl}" style="color:#2563EB;word-break:break-all;font-size:11px;">${params.planUrl}</a>
       </td></tr>
     </table>
-  `, 'Tu plan alimentario')
+  `, 'Tu plan alimentario', params.profesionalEmail ? { nombre: params.profesionalNombre, email: params.profesionalEmail } : undefined)
 }
 
 export function emailAntropometriaCompartido(params: {
   pacienteNombre: string
   profesionalNombre: string
+  profesionalEmail: string | null
   informeUrl: string
   mensajePersonalizado: string
 }): string {
@@ -929,5 +962,5 @@ export function emailAntropometriaCompartido(params: {
         <a href="${params.informeUrl}" style="color:#2563EB;word-break:break-all;font-size:11px;">${params.informeUrl}</a>
       </td></tr>
     </table>
-  `, 'Tu evaluación antropométrica')
+  `, 'Tu evaluación antropométrica', params.profesionalEmail ? { nombre: params.profesionalNombre, email: params.profesionalEmail } : undefined)
 }

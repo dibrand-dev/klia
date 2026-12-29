@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { enviarEmail } from '@/lib/brevo'
+import { enviarEmailPaciente } from '@/lib/brevo'
 import { emailPagoSesionVencida } from '@/lib/email-templates'
 import { format } from 'date-fns'
 import { es } from 'date-fns/locale'
@@ -43,7 +43,7 @@ export async function GET(req: NextRequest) {
   // Once a session is marked 'vencido' it never appears here again → exactly 1 email per session.
   const { data: vencidos } = await db
     .from('sesiones_pago')
-    .select('*, turno:turnos(fecha_hora, duracion_min, modalidad, paciente:pacientes(nombre, apellido, email)), profesional:profiles!sesiones_pago_terapeuta_id_fkey(nombre, apellido)')
+    .select('*, turno:turnos(fecha_hora, duracion_min, modalidad, paciente:pacientes(nombre, apellido, email)), profesional:profiles!sesiones_pago_terapeuta_id_fkey(nombre, apellido, email)')
     .eq('estado', 'pendiente')
     .lt('vence_at', cutoffISO)
 
@@ -96,15 +96,17 @@ export async function GET(req: NextRequest) {
         ? format(zonedDateArgentina(turno.fecha_hora as string), "EEEE d 'de' MMMM", { locale: es })
         : ''
 
-      await enviarEmail({
+      await enviarEmailPaciente({
         destinatario: paciente.email as string,
         nombreDestinatario: `${paciente.nombre as string} ${paciente.apellido as string}`,
         asunto: 'Tu reserva de sesión venció',
         htmlContent: emailPagoSesionVencida({
           pacienteNombre: `${paciente.nombre as string} ${paciente.apellido as string}`,
           profesionalNombre: `${profesional?.nombre as string} ${profesional?.apellido as string}`,
+          profesionalEmail: (profesional?.email as string | null) ?? null,
           fecha,
         }),
+        profesional: { nombre: (profesional?.nombre as string) ?? '', apellido: (profesional?.apellido as string) ?? '', email: (profesional?.email as string | null) ?? null },
       })
       emailsSent++
     } catch (e) {

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { enviarEmail } from '@/lib/brevo'
+import { enviarEmailPaciente } from '@/lib/brevo'
 import { emailRecordatorioTurno } from '@/lib/email-templates'
 import { ventanaDiaSiguienteAR } from '@/lib/tz'
 import { verificarCron } from '@/lib/cron-auth'
@@ -13,7 +13,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 type PacienteTurno = { nombre: string; apellido: string; email: string | null; telefono: string | null; whatsapp_opt_in: boolean }
-type TerapeutaTurno = { nombre: string; apellido: string; especialidad: string | null; plan: string | null; estado_cuenta: string | null; trial_inicio: string | null; recordatorio_turno_activo: boolean | null }
+type TerapeutaTurno = { nombre: string; apellido: string; especialidad: string | null; email: string | null; plan: string | null; estado_cuenta: string | null; trial_inicio: string | null; recordatorio_turno_activo: boolean | null }
 type TurnoRecordatorio = {
   id: string
   fecha_hora: string
@@ -105,6 +105,7 @@ async function procesarMail(
       pacienteNombre,
       profesionalNombre,
       profesionalEspecialidad: terapeuta?.especialidad ?? '',
+      profesionalEmail: terapeuta?.email ?? null,
       fecha,
       hora,
       duracion: turno.duracion_min ?? 50,
@@ -114,11 +115,12 @@ async function procesarMail(
       cancelarUrl: `${APP_URL}/turno/${turno.token_accion}?accion=cancelar`,
     })
 
-    await enviarEmail({
+    await enviarEmailPaciente({
       destinatario: paciente.email,
       nombreDestinatario: pacienteNombre,
       asunto: `Recordatorio: tu sesión es mañana a las ${hora}`,
       htmlContent: html,
+      profesional: { nombre: terapeuta.nombre, apellido: terapeuta.apellido, email: terapeuta?.email ?? null },
     })
 
     return { resultado: 'enviado' }
@@ -277,7 +279,7 @@ export async function GET(req: NextRequest) {
     .select(`
       id, fecha_hora, duracion_min, modalidad, meet_link, token_accion, terapeuta_id, paciente_id, recordatorio_whatsapp_enviado,
       paciente:pacientes(nombre, apellido, email, telefono, whatsapp_opt_in),
-      terapeuta:profiles(nombre, apellido, especialidad, plan, estado_cuenta, trial_inicio, recordatorio_turno_activo)
+      terapeuta:profiles(nombre, apellido, especialidad, email, plan, estado_cuenta, trial_inicio, recordatorio_turno_activo)
     `)
     .gte('fecha_hora', desde.toISOString())
     .lte('fecha_hora', hasta.toISOString())

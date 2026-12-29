@@ -67,6 +67,9 @@ export default async function PrestadoresPage({
             {prestadores?.length ?? 0} profesionales registrados
           </p>
         </div>
+        <a href="/api/ops/prestadores/export" download className="btn-secondary px-5 py-2">
+          Exportar a Excel
+        </a>
       </div>
 
       {/* Filtros */}

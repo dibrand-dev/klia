@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { generarEmailAvisoDeuda } from '@/lib/emails/aviso-deuda'
-import { enviarEmail } from '@/lib/brevo'
+import { enviarEmailPaciente } from '@/lib/brevo'
 import { verificarCron } from '@/lib/cron-auth'
 import { serviceClient } from '@/lib/supabase/service'
 import { calcularFinSesion, calcularFechaAvisoDeuda, type AvisoDeudaTiming } from '@/lib/avisoDeuda'
@@ -121,11 +121,12 @@ export async function GET(req: NextRequest) {
       })
 
       try {
-        await enviarEmail({
+        await enviarEmailPaciente({
           destinatario: paciente.email,
           nombreDestinatario: `${paciente.nombre} ${paciente.apellido}`,
           asunto: `Recordatorio de sesión pendiente — ${terapeuta.nombre} ${terapeuta.apellido}`,
           htmlContent: html,
+          profesional: { nombre: terapeuta.nombre, apellido: terapeuta.apellido, email: terapeuta.email },
         })
         enviados++
       } catch (err) {

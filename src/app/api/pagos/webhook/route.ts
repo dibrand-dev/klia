@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { enviarEmail } from '@/lib/brevo'
+import { enviarEmail, enviarEmailPaciente } from '@/lib/brevo'
 import { emailPagoSesionConfirmada, emailPagoSesionRechazada, emailPagoRecibidoTurnoCancelado } from '@/lib/email-templates'
 import { mpAccessToken } from '@/lib/mercadopago'
 import { sincronizarTurnoCreado } from '@/lib/sync-google-calendar'
@@ -260,13 +260,14 @@ export async function POST(req: NextRequest) {
       // Send confirmation email to patient
       if (paciente?.email) {
         try {
-          await enviarEmail({
+          await enviarEmailPaciente({
             destinatario: paciente.email as string,
             nombreDestinatario: `${paciente.nombre as string} ${paciente.apellido as string}`,
             asunto: `Sesión confirmada con ${prof?.nombre as string} ${prof?.apellido as string}`,
             htmlContent: emailPagoSesionConfirmada({
               pacienteNombre: `${paciente.nombre as string} ${paciente.apellido as string}`,
               profesionalNombre: `${prof?.nombre as string} ${prof?.apellido as string}`,
+              profesionalEmail: (prof?.email as string | null) ?? null,
               fecha,
               hora,
               duracion: turno.duracion_min,
@@ -274,6 +275,7 @@ export async function POST(req: NextRequest) {
               monto: sesion.monto,
               moneda: sesion.moneda,
             }),
+            profesional: { nombre: (prof?.nombre as string) ?? '', apellido: (prof?.apellido as string) ?? '', email: (prof?.email as string | null) ?? null },
           })
         } catch (e) { console.error('[webhook] email confirmada error:', e) }
       }
@@ -302,7 +304,7 @@ export async function POST(req: NextRequest) {
       // Email to patient
       if (paciente?.email) {
         try {
-          await enviarEmail({
+          await enviarEmailPaciente({
             destinatario: paciente.email as string,
             nombreDestinatario: `${paciente.nombre as string} ${paciente.apellido as string}`,
             asunto: 'No pudimos procesar tu pago — tu sesión fue cancelada',
@@ -310,9 +312,11 @@ export async function POST(req: NextRequest) {
               destinatario: 'paciente',
               pacienteNombre: `${paciente.nombre as string} ${paciente.apellido as string}`,
               profesionalNombre: `${prof?.nombre as string} ${prof?.apellido as string}`,
+              profesionalEmail: (prof?.email as string | null) ?? null,
               fecha,
               hora,
             }),
+            profesional: { nombre: (prof?.nombre as string) ?? '', apellido: (prof?.apellido as string) ?? '', email: (prof?.email as string | null) ?? null },
           })
         } catch (e) { console.error('[webhook] email rechazada paciente error:', e) }
       }

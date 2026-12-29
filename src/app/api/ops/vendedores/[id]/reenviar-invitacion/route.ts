@@ -61,7 +61,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     await enviarEmail({
       destinatario: vendedor.email,
       nombreDestinatario: vendedor.nombre,
-      asunto: 'Definí tu contraseña en KLIA',
+      asunto: 'Definí tu contraseña en Klia',
       htmlContent: emailRecuperacionContrasena(vendedor.nombre, linkData.properties.action_link),
     })
   } catch (emailError) {

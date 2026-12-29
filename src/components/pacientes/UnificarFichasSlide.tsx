@@ -14,7 +14,10 @@ interface Props {
   // Se llama al cerrar DESPUÉS de una unificación exitosa — el padre decide
   // si alcanza con router.refresh() (la ficha actual sobrevivió) o si hay
   // que navegar a la ficha que queda (la actual fue la absorbida y ya no existe).
-  onDone: (quedaId: string) => void
+  onDone: (quedaId: string, absorbidaId: string) => void
+  // 'listado' ajusta el único texto que distingue de dónde se abrió el slide
+  // (PasoDos, "la que estás viendo" vs. "la ficha seleccionada"). Default 'ficha'.
+  origen?: 'ficha' | 'listado'
 }
 
 type Motivo = 'dni' | 'telefono' | 'nombre' | 'email'
@@ -71,7 +74,7 @@ const CATEGORIAS_MOVER: { key: keyof Omit<FichaResumen, 'otros'>; label: string;
   { key: 'archivos', label: 'Archivos', icono: <path d="M21 11l-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 7" /> },
 ]
 
-export default function UnificarFichasSlide({ open, onClose, paciente, onDone }: Props) {
+export default function UnificarFichasSlide({ open, onClose, paciente, onDone, origen = 'ficha' }: Props) {
   const router = useRouter()
   const [paso, setPaso] = useState<Paso>('paso1')
 
@@ -125,8 +128,12 @@ export default function UnificarFichasSlide({ open, onClose, paciente, onDone }:
     setMovidos({})
     cargarSugerencias()
     return () => { cancelado.current = true }
+    // paciente.id en las deps: el slide ahora puede reabrirse para una ficha
+    // distinta sin desmontarse (ver ListaPacientes) — sin esto, si alguna vez
+    // paciente cambia mientras open ya era true, quedaría el estado de la
+    // ficha anterior (paso, búsqueda, comparación) pisado encima.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open])
+  }, [open, paciente.id])
 
   // Búsqueda a mano, debounce 300ms — mismo patrón que ListaPacientes.tsx.
   useEffect(() => {
@@ -159,7 +166,9 @@ export default function UnificarFichasSlide({ open, onClose, paciente, onDone }:
   function cerrarSlide() {
     if (paso === 'procesando') return
     if (paso === 'exito' && comparacion && !comparacion.bloqueado) {
-      onDone(fichaActualEsQueda ? comparacion.fichaActual.id : comparacion.otraFicha.id)
+      const quedaId = fichaActualEsQueda ? comparacion.fichaActual.id : comparacion.otraFicha.id
+      const absorbidaId = fichaActualEsQueda ? comparacion.otraFicha.id : comparacion.fichaActual.id
+      onDone(quedaId, absorbidaId)
       return
     }
     onClose()
@@ -372,6 +381,7 @@ export default function UnificarFichasSlide({ open, onClose, paciente, onDone }:
             setFichaActualEsQueda={setFichaActualEsQueda}
             selecciones={selecciones}
             setSelecciones={setSelecciones}
+            origen={origen}
           />
         )}
 
@@ -534,7 +544,7 @@ function ListaCandidatos({
 // ---------- Paso 2 ----------
 
 function PasoDos({
-  nombreActual, comparacion, fichaActualEsQueda, setFichaActualEsQueda, selecciones, setSelecciones,
+  nombreActual, comparacion, fichaActualEsQueda, setFichaActualEsQueda, selecciones, setSelecciones, origen,
 }: {
   nombreActual: string
   comparacion: Extract<RespuestaComparar, { bloqueado: false }>
@@ -542,6 +552,7 @@ function PasoDos({
   setFichaActualEsQueda: (v: boolean) => void
   selecciones: Record<string, LadoEleccion>
   setSelecciones: (fn: (prev: Record<string, LadoEleccion>) => Record<string, LadoEleccion>) => void
+  origen: 'ficha' | 'listado'
 }) {
   const nombreOtra = formatNombreCompleto(comparacion.otraFicha.nombre, comparacion.otraFicha.apellido)
   const r = comparacion.fichaActual.resumen
@@ -564,7 +575,7 @@ function PasoDos({
             <span className="uf-av" aria-hidden="true">{iniciales(comparacion.fichaActual.nombre, comparacion.fichaActual.apellido)}</span>
             <span className="uf-cb">
               <b>{nombreActual}</b>
-              <em><span className="mono">{comparacion.fichaActual.codigoPaciente}</span> · la que estás viendo</em>
+              <em><span className="mono">{comparacion.fichaActual.codigoPaciente}</span> · {origen === 'listado' ? 'la ficha seleccionada' : 'la que estás viendo'}</em>
               <em className="ct">{resumenTxt(r)}</em>
             </span>
           </label>

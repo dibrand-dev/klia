@@ -80,15 +80,42 @@ export async function POST(req: NextRequest) {
 
   const db = serviceClient()
 
-  await db.from('suscripciones').insert({
-    terapeuta_id: user.id,
-    plan,
-    modalidad,
-    mp_preapproval_id: sub.id,
-    estado: 'authorized',
-    monto,
-    suscripcion_inicio: new Date().toISOString(),
-  })
+  const { data: nuevaSuscripcion } = await db
+    .from('suscripciones')
+    .insert({
+      terapeuta_id: user.id,
+      plan,
+      modalidad,
+      mp_preapproval_id: sub.id,
+      estado: 'authorized',
+      monto,
+      suscripcion_inicio: new Date().toISOString(),
+    })
+    .select('id')
+    .single()
+
+  // Si el usuario ya tenía otra suscripción authorized (cambio de plan: esta
+  // es la nueva reemplazándola), cancelarla en MP y en la base — sin esto
+  // quedarían dos preapprovals activas cobrándole en paralelo.
+  const { data: anteriores } = await db
+    .from('suscripciones')
+    .select('id, mp_preapproval_id')
+    .eq('terapeuta_id', user.id)
+    .eq('estado', 'authorized')
+    .neq('id', nuevaSuscripcion?.id ?? '')
+
+  for (const anterior of anteriores ?? []) {
+    if (!anterior.mp_preapproval_id) continue
+    try {
+      await preApprovalClient.update({ id: anterior.mp_preapproval_id, body: { status: 'cancelled' } })
+      await db
+        .from('suscripciones')
+        .update({ estado: 'cancelled', updated_at: new Date().toISOString() })
+        .eq('id', anterior.id)
+    } catch (err) {
+      console.error('[procesar] no se pudo cancelar la suscripcion anterior en MP, queda authorized para revisar a mano', anterior.mp_preapproval_id, err)
+    }
+  }
 
   await db
     .from('profiles')

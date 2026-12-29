@@ -69,7 +69,7 @@ export async function PATCH() {
     enviarEmail({
       destinatario: profile.email,
       nombreDestinatario: profile.nombre ?? profile.email,
-      asunto: 'Tu suscripción a KLIA fue cancelada',
+      asunto: 'Tu suscripción a Klia fue cancelada',
       htmlContent: emailSuscripcionCancelada(profile.nombre ?? profile.email, fechaAcceso),
     }).catch(() => {})
   }

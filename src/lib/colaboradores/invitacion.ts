@@ -76,7 +76,7 @@ export async function crearInvitacionColaborador(params: {
     await enviarEmail({
       destinatario: email,
       nombreDestinatario: nombre ?? email,
-      asunto: `${nombreProfesional} te invitó a colaborar en KLIA`,
+      asunto: `${nombreProfesional} te invitó a colaborar en Klia`,
       htmlContent: emailInvitacionColaboradora(nombreProfesional, nombre ?? null, linkData.properties.action_link),
     })
   } catch (emailError) {

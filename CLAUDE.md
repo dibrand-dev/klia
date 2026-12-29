@@ -32,6 +32,7 @@ Super Admin panel: https://app.klia.com.ar/ops/login
 - Emails always sent via Brevo, never via Supabase default templates
 - Pixel-perfect implementation of designs — never invent UI decisions
 - CSS design system uses CSS variables (--ink, --surface, --border, etc.) not Tailwind for custom components
+- La marca se escribe Klia (no KLIA) en todo texto visible.
 
 ## Flujo de deploy
 
@@ -501,14 +502,8 @@ Todo módulo que trate datos personales de pacientes o profesionales debe:
 - **Seguridad**: RLS habilitado en todas las tablas de Supabase que contengan datos personales. Ninguna tabla con datos sensibles accesible sin autenticación.
 
 ## Ultimos cambios
-_Actualizado el 2026-12-06_
+_Actualizado el 2026-12-19_
 
 ```
-3e63453 fix: unificar etiqueta de paciente inactivo
-b149473 fix: baja de paciente solo en la transición y oculta a colaboradoras
-1eb1280 feat: marcar paciente como inactivo desde el menú de acciones
-49b6098 feat: botón de Google Calendar en el mail de confirmación de reserva
-05e2f80 fix: enviar confirmación de reserva al email ingresado
-18d671e fix: evitar pacientes duplicados y fichas mezcladas en la reserva pública
-9acc5c1 docs: CLAUDE.md - commits del dia 2026-12-05
+d97c92c fix: sonido explicito en notificacion Pushover de nuevo registro
 ```

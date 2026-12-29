@@ -35,7 +35,7 @@ export async function POST(req: NextRequest) {
     await enviarEmail({
       destinatario: profile.email,
       nombreDestinatario: nombre,
-      asunto: `¡Bienvenido/a a KLIA, ${nombre}!`,
+      asunto: `¡Bienvenido/a a Klia, ${nombre}!`,
       htmlContent: emailBienvenida(nombre, DIAS_PRUEBA),
     })
 

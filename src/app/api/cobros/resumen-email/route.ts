@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
-import { enviarEmail } from '@/lib/brevo'
+import { enviarEmailPaciente } from '@/lib/brevo'
 import { emailResumenCobros } from '@/lib/email-templates'
 import { getEffectiveTerapeutaIdServer } from '@/lib/auth/getEffectiveTerapeutaId'
 
@@ -115,11 +115,12 @@ export async function POST(req: NextRequest) {
     moneda,
   })
 
-  await enviarEmail({
+  await enviarEmailPaciente({
     destinatario: paciente.email,
     nombreDestinatario: `${paciente.nombre} ${paciente.apellido}`,
     asunto: `Resumen de sesiones — ${mesNombre}`,
     htmlContent: html,
+    profesional: { nombre: profile?.nombre ?? '', apellido: profile?.apellido ?? '', email: profile?.email ?? null },
   })
 
   return NextResponse.json({ ok: true })

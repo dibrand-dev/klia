@@ -164,7 +164,7 @@ export default function PlanesSection({ modulos, precios, codigoAplicadoInicial 
           >
             Anual
             <span style={{ display: 'inline-flex', alignItems: 'center', padding: '2px 7px', borderRadius: 100, background: ciclo === 'anual' ? 'rgba(255,255,255,0.18)' : '#E7F5EE', color: ciclo === 'anual' ? 'white' : '#0E8A5F', fontSize: 10.5, fontWeight: 700 }}>
-              2 meses gratis
+              1 mes gratis
             </span>
           </button>
         </div>
@@ -223,7 +223,7 @@ export default function PlanesSection({ modulos, precios, codigoAplicadoInicial 
             <span style={{ fontSize: 13.5, color: '#5B6472', fontWeight: 500 }}>/mes</span>
           </div>
           <div style={{ fontSize: 12, color: '#AEB5C0', marginBottom: 20, minHeight: 18 }}>
-            {ciclo === 'anual' ? <b style={{ color: '#0E8A5F' }}>Ahorrás 2 meses</b> : 'Facturación mensual'}
+            {ciclo === 'anual' ? <b style={{ color: '#0E8A5F' }}>Ahorrás 1 mes</b> : 'Facturación mensual'}
           </div>
           <div style={{ marginBottom: 22 }}>
             <button
@@ -253,7 +253,7 @@ export default function PlanesSection({ modulos, precios, codigoAplicadoInicial 
             <span style={{ fontSize: 13.5, color: '#5B6472', fontWeight: 500 }}>/mes</span>
           </div>
           <div style={{ fontSize: 12, color: '#AEB5C0', marginBottom: 20, minHeight: 18 }}>
-            {ciclo === 'anual' ? <b style={{ color: '#0E8A5F' }}>Ahorrás 2 meses</b> : 'Facturación mensual'}
+            {ciclo === 'anual' ? <b style={{ color: '#0E8A5F' }}>Ahorrás 1 mes</b> : 'Facturación mensual'}
           </div>
           <div style={{ marginBottom: 22 }}>
             <button
@@ -287,7 +287,7 @@ export default function PlanesSection({ modulos, precios, codigoAplicadoInicial 
             <span style={{ fontSize: 13.5, color: '#5B6472', fontWeight: 500 }}>/mes</span>
           </div>
           <div style={{ fontSize: 12, color: '#AEB5C0', marginBottom: 20, minHeight: 18 }}>
-            {ciclo === 'anual' ? <b style={{ color: '#0E8A5F' }}>Ahorrás 2 meses</b> : 'Facturación mensual'}
+            {ciclo === 'anual' ? <b style={{ color: '#0E8A5F' }}>Ahorrás 1 mes</b> : 'Facturación mensual'}
           </div>
           <div style={{ marginBottom: 22 }}>
             <button

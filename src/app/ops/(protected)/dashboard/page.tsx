@@ -1,6 +1,6 @@
 import { requireAdminUser } from '@/lib/ops/auth'
 import { createClient } from '@/lib/supabase/server'
-import { createClient as createServiceClient } from '@supabase/supabase-js'
+import { serviceClient } from '@/lib/supabase/service'
 import { format, parseISO, startOfMonth } from 'date-fns'
 import { es } from 'date-fns/locale'
 import { fromZonedTime, toZonedTime } from 'date-fns-tz'
@@ -51,10 +51,7 @@ function formatMonto(monto: number): string {
 export default async function OpsDashboardPage() {
   await requireAdminUser()
   const supabase = createClient()
-  const serviceSupabase = createServiceClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-  )
+  const serviceSupabase = serviceClient()
 
   // Mes calendario actual en hora Argentina, no en UTC (el server corre en
   // UTC — a las 21-23hs ART del último día del mes, startOfMonth en UTC
@@ -86,10 +83,11 @@ export default async function OpsDashboardPage() {
       .eq('estado', 'approved')
       .eq('profiles.es_cuenta_prueba', false)
       .gte('fecha_pago', inicioMes),
-    // Pausadas este mes (débitos rechazados)
-    supabase.from('suscripciones').select('*', { count: 'exact', head: true }).eq('estado', 'paused').gte('updated_at', inicioMes),
+    // Pausadas este mes (débitos rechazados) — service role: suscripciones
+    // no es legible por el cliente de sesión del admin vía RLS.
+    serviceSupabase.from('suscripciones').select('*', { count: 'exact', head: true }).eq('estado', 'paused').gte('updated_at', inicioMes),
     // Pendientes totales
-    supabase.from('suscripciones').select('*', { count: 'exact', head: true }).eq('estado', 'pending'),
+    serviceSupabase.from('suscripciones').select('*', { count: 'exact', head: true }).eq('estado', 'pending'),
     // Últimos 10 pagos recibidos (cualquier mes) — excluye cuentas de prueba
     serviceSupabase
       .from('pagos_suscripcion')
@@ -102,8 +100,14 @@ export default async function OpsDashboardPage() {
     serviceSupabase.from('pacientes').select('*', { count: 'exact', head: true }),
   ])
 
-  const ingresosMesBruto = (pagosDelMes ?? []).reduce((acc, p) => acc + Number(p.monto_bruto ?? 0), 0)
-  const ingresosMesNeto = (pagosDelMes ?? []).reduce((acc, p) => acc + Number(p.monto_neto ?? p.monto_bruto ?? 0), 0)
+  const pagosDelMesArr = pagosDelMes ?? []
+  const ingresosMesBruto = pagosDelMesArr.reduce((acc, p) => acc + Number(p.monto_bruto ?? 0), 0)
+  // El neto es lo que realmente entra a Klia — un pago sin monto_neto (MP
+  // todavía no lo informó) se excluye del total en vez de taparlo con el
+  // bruto, que incluye la comisión de MP y nunca es lo que se cobra.
+  const pagosConNeto = pagosDelMesArr.filter((p) => p.monto_neto != null)
+  const ingresosMesNeto = pagosConNeto.reduce((acc, p) => acc + Number(p.monto_neto), 0)
+  const pagosSinNeto = pagosDelMesArr.length - pagosConNeto.length
 
   return (
     <div className="px-6 md:px-8 pt-8 pb-20 max-w-[1200px]">
@@ -124,9 +128,9 @@ export default async function OpsDashboardPage() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
         <MetricCard
           label="Ingresos del mes"
-          value={ingresosMesBruto > 0 ? formatMonto(ingresosMesBruto) : '—'}
-          sub={ingresosMesBruto > 0 ? `${(pagosDelMes ?? []).length} pagos recibidos` : 'Sin cobros este mes'}
-          subNeto={ingresosMesBruto > 0 ? `Neto: ${formatMonto(ingresosMesNeto)}` : undefined}
+          value={pagosDelMesArr.length > 0 ? formatMonto(ingresosMesNeto) : '—'}
+          sub={pagosDelMesArr.length > 0 ? `Bruto: ${formatMonto(ingresosMesBruto)}` : 'Sin cobros este mes'}
+          subNeto={pagosSinNeto > 0 ? `${pagosSinNeto} pago${pagosSinNeto === 1 ? '' : 's'} sin neto` : undefined}
           icon="payments"
           color="text-primary"
         />
@@ -222,7 +226,7 @@ export default async function OpsDashboardPage() {
                       </p>
                     </div>
                     <span className="shrink-0 text-sm font-bold text-green-600">
-                      {formatMonto(Number(p.monto_bruto))}
+                      {p.monto_neto != null ? formatMonto(Number(p.monto_neto)) : '—'}
                     </span>
                   </li>
                 )

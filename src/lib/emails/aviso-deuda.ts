@@ -47,7 +47,7 @@ export function generarEmailAvisoDeuda(params: AvisoDeudaParams): string {
     <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="600" style="max-width:600px;width:100%;">
       <tbody><tr><td align="center" style="padding:8px 0 20px 0;">
         <a href="https://app.klia.com.ar" target="_blank" style="text-decoration:none;">
-          <span style="font-family:Arial,Helvetica,sans-serif;font-size:22px;font-weight:800;color:#0B1428;letter-spacing:-0.03em;">KLIA</span>
+          <span style="font-family:Arial,Helvetica,sans-serif;font-size:22px;font-weight:800;color:#0B1428;letter-spacing:-0.03em;">Klia</span>
         </a>
       </td></tr></tbody>
     </table>
@@ -118,7 +118,7 @@ export function generarEmailAvisoDeuda(params: AvisoDeudaParams): string {
         <p style="margin:0;font-family:Arial,Helvetica,sans-serif;font-size:13px;font-weight:700;color:#0B1428;">${params.profesionalNombre}</p>
         <p style="margin:2px 0 0;font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#6b7280;">${params.profesionalEspecialidad}${params.profesionalMatricula ? ` · ${params.profesionalMatricula}` : ''}</p>
         <p style="margin:8px 0 0;font-family:Arial,Helvetica,sans-serif;font-size:11px;color:#adb5c0;">
-          Este mensaje fue enviado automáticamente por KLIA en nombre de tu profesional de salud.
+          Este mensaje fue enviado automáticamente por Klia en nombre de tu profesional de salud.
         </p>
       </td></tr>
 
