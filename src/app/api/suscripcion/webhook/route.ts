@@ -5,7 +5,7 @@ import { preApproval, mpClient, mpAccessToken } from '@/lib/mercadopago'
 import { enviarEmail } from '@/lib/brevo'
 import { emailPagoExitoso, emailPagoFallido, emailSuscripcionCancelada } from '@/lib/email-templates'
 import { serviceClient } from '@/lib/supabase/service'
-import { avisarDatosFacturacion } from '@/lib/facturacion/aviso'
+import { registrarPagoSuscripcion } from '@/lib/suscripcion/pagos'
 
 // El SDK de mercadopago no tiene un cliente dedicado para el recurso
 // "authorized_payments" (los cobros recurrentes de una preapproval) — es el
@@ -44,8 +44,10 @@ async function buscarAuthorizedPaymentPorPreapproval(
   preapprovalId: string,
   paymentId: string,
 ): Promise<AuthorizedPaymentSearchItem | null> {
+  // Sin &limit — MP responde 400 "Invalid value for limit" en este
+  // endpoint (a diferencia de otros recursos de la API donde sí se acepta).
   const res = await fetch(
-    `https://api.mercadopago.com/authorized_payments/search?preapproval_id=${encodeURIComponent(preapprovalId)}&limit=50`,
+    `https://api.mercadopago.com/authorized_payments/search?preapproval_id=${encodeURIComponent(preapprovalId)}`,
     { headers: { Authorization: `Bearer ${mpAccessToken}` } },
   )
   if (!res.ok) {
@@ -82,27 +84,6 @@ async function resolverSuscripcionDePago(
     }
   }
   return null
-}
-
-async function guardarPagoSuscripcion(
-  db: ReturnType<typeof serviceClient>,
-  pago: {
-    terapeuta_id: string
-    suscripcion_id: string
-    mp_payment_id: string
-    mp_preapproval_id: string
-    plan: string | null
-    monto_bruto: number
-    monto_neto: number | null
-    estado: string
-    fecha_pago: string
-    raw: Record<string, unknown>
-  },
-) {
-  const { error } = await db.from('pagos_suscripcion').upsert(pago, { onConflict: 'mp_payment_id' })
-  if (error) {
-    console.error('[webhook suscripcion] error al guardar pago en pagos_suscripcion', pago.mp_payment_id, error)
-  }
 }
 
 function verificarFirmaMP(req: NextRequest, dataId: string): boolean {
@@ -191,7 +172,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ ok: true })
       }
 
-      await guardarPagoSuscripcion(db, {
+      await registrarPagoSuscripcion(db, {
         terapeuta_id: sub.terapeuta_id,
         suscripcion_id: sub.id,
         mp_payment_id: paymentId,
@@ -231,7 +212,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ ok: true })
       }
 
-      await guardarPagoSuscripcion(db, {
+      await registrarPagoSuscripcion(db, {
         terapeuta_id: resuelto.sub.terapeuta_id,
         suscripcion_id: resuelto.sub.id,
         mp_payment_id: paymentId,
@@ -243,14 +224,6 @@ export async function POST(req: NextRequest) {
         fecha_pago: paymentDetail.date_approved ?? new Date().toISOString(),
         raw: paymentDetail as unknown as Record<string, unknown>,
       })
-
-      if (paymentDetail.status === 'approved') {
-        try {
-          await avisarDatosFacturacion(db, resuelto.sub.terapeuta_id)
-        } catch (err) {
-          console.error('[webhook suscripcion] error en aviso de datos de facturación', resuelto.sub.terapeuta_id, err)
-        }
-      }
 
       return NextResponse.json({ ok: true })
     }

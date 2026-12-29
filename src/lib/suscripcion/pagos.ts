@@ -1,0 +1,66 @@
+// Registro de un pago de suscripción — compartido entre el webhook de MP
+// (en tiempo real) y el cron de conciliación (por polling de
+// authorized_payments). Una sola implementación: evita que ambos caminos
+// terminen divergiendo en qué actualizan tras un pago aprobado.
+
+import { preApproval } from '@/lib/mercadopago'
+import { avisarDatosFacturacion } from '@/lib/facturacion/aviso'
+import type { serviceClient } from '@/lib/supabase/service'
+
+type Db = ReturnType<typeof serviceClient>
+
+export type DatosPagoSuscripcion = {
+  terapeuta_id: string
+  suscripcion_id: string
+  mp_payment_id: string
+  mp_preapproval_id: string
+  plan: string | null
+  monto_bruto: number
+  monto_neto: number | null
+  estado: string
+  fecha_pago: string
+  raw: Record<string, unknown>
+}
+
+// Upsert idempotente por mp_payment_id — nunca lanza (ni el webhook ni la
+// conciliación deben romperse porque pagos_suscripcion no pudo escribir).
+export async function guardarPagoSuscripcion(db: Db, pago: DatosPagoSuscripcion): Promise<void> {
+  const { error } = await db.from('pagos_suscripcion').upsert(pago, { onConflict: 'mp_payment_id' })
+  if (error) {
+    console.error('[pagos_suscripcion] error al guardar pago', pago.mp_payment_id, error)
+  }
+}
+
+// Al aprobarse un pago, MP ya adelantó next_payment_date en la preapproval
+// — no viene en el Payment ni en el authorized_payment, hay que releerlo de
+// la preapproval y propagarlo. Sin esto, suscripcion_fin queda clavado en
+// la fecha del primer pago y nunca avanza en las renovaciones.
+export async function avanzarSuscripcionFin(db: Db, terapeutaId: string, suscripcionId: string, preapprovalId: string): Promise<void> {
+  try {
+    const detail = await preApproval.get({ id: preapprovalId })
+    const nextPaymentDate = detail.next_payment_date ?? null
+    if (!nextPaymentDate) return
+
+    await db.from('suscripciones').update({ suscripcion_fin: nextPaymentDate, updated_at: new Date().toISOString() }).eq('id', suscripcionId)
+    await db.from('profiles').update({ suscripcion_fin: nextPaymentDate }).eq('id', terapeutaId)
+  } catch (err) {
+    console.error('[pagos_suscripcion] error avanzando suscripcion_fin', preapprovalId, err)
+  }
+}
+
+// Flujo completo que dispara un pago: guardar en pagos_suscripcion y, si
+// quedó approved, avanzar suscripcion_fin y avisar de datos de facturación
+// faltantes (ambos ya son idempotentes puertas adentro, así que llamar esto
+// de nuevo para un pago ya conciliado no duplica nada).
+export async function registrarPagoSuscripcion(db: Db, pago: DatosPagoSuscripcion): Promise<void> {
+  await guardarPagoSuscripcion(db, pago)
+  if (pago.estado !== 'approved') return
+
+  await avanzarSuscripcionFin(db, pago.terapeuta_id, pago.suscripcion_id, pago.mp_preapproval_id)
+
+  try {
+    await avisarDatosFacturacion(db, pago.terapeuta_id)
+  } catch (err) {
+    console.error('[pagos_suscripcion] error en aviso de datos de facturación', pago.terapeuta_id, err)
+  }
+}
