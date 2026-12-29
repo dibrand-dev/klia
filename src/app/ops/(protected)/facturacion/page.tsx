@@ -1,9 +1,11 @@
+import Link from 'next/link'
 import { requireAdminUser } from '@/lib/ops/auth'
 import { serviceClient } from '@/lib/supabase/service'
-import { format, startOfMonth } from 'date-fns'
+import { addMonths, format, isValid, parse, startOfMonth } from 'date-fns'
 import { es } from 'date-fns/locale'
 import { fromZonedTime, toZonedTime } from 'date-fns-tz'
 import { ARGENTINA_TZ } from '@/lib/timezone'
+import SelectorMesFacturacion from '@/components/ops/SelectorMesFacturacion'
 
 export const metadata = { title: 'Facturación — Klia Ops' }
 
@@ -13,12 +15,41 @@ const PLAN_LABELS: Record<string, string> = {
   premium: 'Premium',
 }
 
+const HISTORIAL_PAGE_SIZE = 20
+const MESES_HACIA_ATRAS = 24
+
 function formatMonto(monto: number): string {
   return `$${monto.toLocaleString('es-AR')}`
 }
 
 function formatFechaCorta(iso: string): string {
   return format(toZonedTime(new Date(iso), ARGENTINA_TZ), 'd MMM yyyy', { locale: es })
+}
+
+// Resuelve el mes seleccionado (?mes=YYYY-MM) contra el mes calendario
+// actual en hora Argentina, nunca contra la hora del servidor (UTC).
+function resolverMesSeleccionado(mesParam: string | undefined, ahoraAR: Date) {
+  const base = startOfMonth(ahoraAR)
+  let mesBase = base
+  if (mesParam && /^\d{4}-\d{2}$/.test(mesParam)) {
+    const parseado = parse(mesParam, 'yyyy-MM', base)
+    if (isValid(parseado)) mesBase = startOfMonth(parseado)
+  }
+  return {
+    inicio: fromZonedTime(mesBase, ARGENTINA_TZ).toISOString(),
+    fin: fromZonedTime(startOfMonth(addMonths(mesBase, 1)), ARGENTINA_TZ).toISOString(),
+    valor: format(mesBase, 'yyyy-MM'),
+    label: format(mesBase, 'MMMM yyyy', { locale: es }),
+  }
+}
+
+function opcionesDeMes(ahoraAR: Date): { valor: string; label: string }[] {
+  const opciones: { valor: string; label: string }[] = []
+  for (let i = 0; i < MESES_HACIA_ATRAS; i++) {
+    const mes = addMonths(startOfMonth(ahoraAR), -i)
+    opciones.push({ valor: format(mes, 'yyyy-MM'), label: format(mes, 'MMMM yyyy', { locale: es }) })
+  }
+  return opciones
 }
 
 type PerfilBasico = { nombre: string; apellido: string; email: string }
@@ -53,7 +84,7 @@ function Seccion({ label, children, vacio }: { label: string; children: React.Re
   return (
     <div className="bg-white rounded-2xl border border-outline-variant/20 shadow-sm overflow-hidden">
       <div className="px-6 py-4 border-b border-outline-variant/10">
-        <h2 className="text-sm font-bold text-on-surface">{label}</h2>
+        <h2 className="text-sm font-bold text-on-surface capitalize">{label}</h2>
       </div>
       {vacio ? (
         <div className="px-6 py-14 text-center text-on-surface-variant">
@@ -67,31 +98,48 @@ function Seccion({ label, children, vacio }: { label: string; children: React.Re
   )
 }
 
-export default async function FacturacionPage() {
+export default async function FacturacionPage({
+  searchParams,
+}: {
+  searchParams: { mes?: string; pagina?: string }
+}) {
   await requireAdminUser()
   const db = serviceClient()
 
-  // Mes calendario actual en hora Argentina, no en UTC — mismo criterio que
-  // el dashboard de OPS.
+  // Mes calendario real (hoy), en hora Argentina — usado para las métricas
+  // operativas que miran "lo que vence/vencio este mes" independientemente
+  // del mes histórico que se esté mirando en el selector.
   const ahoraAR = toZonedTime(new Date(), ARGENTINA_TZ)
-  const inicioMes = fromZonedTime(startOfMonth(ahoraAR), ARGENTINA_TZ).toISOString()
+  const inicioMesActual = fromZonedTime(startOfMonth(ahoraAR), ARGENTINA_TZ).toISOString()
+  const finMesActual = fromZonedTime(startOfMonth(addMonths(ahoraAR, 1)), ARGENTINA_TZ).toISOString()
   const ahoraISO = new Date().toISOString()
+
+  // Mes seleccionado por el selector (?mes=YYYY-MM) — filtra "Ingresos del
+  // mes" y "Prestadores que pagaron", puede ser un mes pasado.
+  const mesSeleccionado = resolverMesSeleccionado(searchParams.mes, ahoraAR)
+
+  const paginaHistorial = Math.max(1, Number(searchParams.pagina) || 1)
+  const desdeHistorial = (paginaHistorial - 1) * HISTORIAL_PAGE_SIZE
+  const hastaHistorial = desdeHistorial + HISTORIAL_PAGE_SIZE - 1
 
   const [
     { data: pagosDelMes },
     { count: pendientesDePago },
     { count: debitosRechazados },
+    { data: pendientesDeCobroRows },
     { data: prestadoresQuePagaron },
-    { data: proximosVencimientos },
+    { data: proximosCobros },
     { data: pagosRechazados },
     { data: suscripcionesPausadas },
+    { data: historialCobros, count: totalHistorial },
   ] = await Promise.all([
     db
       .from('pagos_suscripcion')
       .select('monto_bruto, monto_neto, profiles!inner(es_cuenta_prueba)')
       .eq('estado', 'approved')
       .eq('profiles.es_cuenta_prueba', false)
-      .gte('fecha_pago', inicioMes),
+      .gte('fecha_pago', mesSeleccionado.inicio)
+      .lt('fecha_pago', mesSeleccionado.fin),
     db
       .from('suscripciones')
       .select('*, profiles!inner(es_cuenta_prueba)', { count: 'exact', head: true })
@@ -102,20 +150,27 @@ export default async function FacturacionPage() {
       .select('*, profiles!inner(es_cuenta_prueba)', { count: 'exact', head: true })
       .eq('estado', 'paused')
       .eq('profiles.es_cuenta_prueba', false)
-      .gte('updated_at', inicioMes),
+      .gte('updated_at', inicioMesActual),
+    db
+      .from('suscripciones')
+      .select('monto, profiles!inner(es_cuenta_prueba)')
+      .eq('estado', 'authorized')
+      .eq('profiles.es_cuenta_prueba', false)
+      .lte('suscripcion_fin', finMesActual),
     db
       .from('pagos_suscripcion')
       .select('id, plan, monto_bruto, monto_neto, fecha_pago, profiles!inner(nombre, apellido, email, cuit, condicion_iva, razon_social, es_cuenta_prueba)')
       .eq('estado', 'approved')
       .eq('profiles.es_cuenta_prueba', false)
-      .gte('fecha_pago', inicioMes)
+      .gte('fecha_pago', mesSeleccionado.inicio)
+      .lt('fecha_pago', mesSeleccionado.fin)
       .order('fecha_pago', { ascending: false }),
     db
       .from('suscripciones')
       .select('id, plan, monto, suscripcion_fin, profiles!inner(nombre, apellido, email, es_cuenta_prueba)')
       .eq('estado', 'authorized')
       .eq('profiles.es_cuenta_prueba', false)
-      .gt('suscripcion_fin', ahoraISO)
+      .not('suscripcion_fin', 'is', null)
       .order('suscripcion_fin', { ascending: true })
       .limit(50),
     db
@@ -132,16 +187,30 @@ export default async function FacturacionPage() {
       .eq('profiles.es_cuenta_prueba', false)
       .order('updated_at', { ascending: false })
       .limit(50),
+    db
+      .from('pagos_suscripcion')
+      .select('id, plan, monto_bruto, monto_neto, fecha_pago, profiles!inner(nombre, apellido, es_cuenta_prueba)', { count: 'exact' })
+      .eq('estado', 'approved')
+      .eq('profiles.es_cuenta_prueba', false)
+      .order('fecha_pago', { ascending: false })
+      .range(desdeHistorial, hastaHistorial),
   ])
 
   const ingresosMesBruto = (pagosDelMes ?? []).reduce((acc, p) => acc + Number(p.monto_bruto ?? 0), 0)
   const ingresosMesNeto = (pagosDelMes ?? []).reduce((acc, p) => acc + Number(p.monto_neto ?? p.monto_bruto ?? 0), 0)
 
+  const pendientesDeCobroCantidad = (pendientesDeCobroRows ?? []).length
+  const pendientesDeCobroMonto = (pendientesDeCobroRows ?? []).reduce((acc, s) => acc + Number(s.monto ?? 0), 0)
+
   type FilaPrestadorPago = { id: string; plan: string | null; monto_bruto: number; monto_neto: number | null; fecha_pago: string; profiles: PerfilFacturacion }
   const filasPrestadores = (prestadoresQuePagaron ?? []) as unknown as FilaPrestadorPago[]
 
-  type FilaVencimiento = { id: string; plan: string | null; monto: number; suscripcion_fin: string; profiles: PerfilBasico }
-  const filasVencimientos = (proximosVencimientos ?? []) as unknown as FilaVencimiento[]
+  type FilaCobro = { id: string; plan: string | null; monto: number; suscripcion_fin: string; profiles: PerfilBasico }
+  const filasProximosCobros = (proximosCobros ?? []) as unknown as FilaCobro[]
+
+  type FilaHistorial = { id: string; plan: string | null; monto_bruto: number; monto_neto: number | null; fecha_pago: string; profiles: PerfilBasico }
+  const filasHistorial = (historialCobros ?? []) as unknown as FilaHistorial[]
+  const totalPaginasHistorial = Math.max(1, Math.ceil((totalHistorial ?? 0) / HISTORIAL_PAGE_SIZE))
 
   // Pagos fallidos: dos fuentes distintas (pagos rechazados/cancelados, y
   // suscripciones pausadas) fusionadas en una sola lista ordenada por
@@ -155,21 +224,34 @@ export default async function FacturacionPage() {
   )
   const filasFallos = [...fallosPagos, ...fallosSuscripciones].sort((a, b) => b.fecha.localeCompare(a.fecha))
 
+  const hrefHistorial = (pagina: number) => {
+    const params = new URLSearchParams()
+    params.set('mes', mesSeleccionado.valor)
+    if (pagina > 1) params.set('pagina', String(pagina))
+    return `/ops/facturacion?${params.toString()}`
+  }
+
   return (
     <div className="px-6 md:px-8 pt-8 pb-20 max-w-[1200px]">
-      <div className="mb-8">
-        <h1 className="text-2xl font-bold text-on-surface tracking-tight">Facturación</h1>
-        <p className="text-sm text-on-surface-variant mt-1">
-          Ingresos, suscripciones y estado de pagos.
-        </p>
+      <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-on-surface tracking-tight">Facturación</h1>
+          <p className="text-sm text-on-surface-variant mt-1">
+            Ingresos, suscripciones y estado de pagos.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-on-surface-variant">Período:</span>
+          <SelectorMesFacturacion opciones={opcionesDeMes(ahoraAR)} valor={mesSeleccionado.valor} />
+        </div>
       </div>
 
       {/* Métricas */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
         <MetricCard
           label="Ingresos del mes"
           value={ingresosMesBruto > 0 ? formatMonto(ingresosMesBruto) : '—'}
-          sub={ingresosMesBruto > 0 ? `Neto: ${formatMonto(ingresosMesNeto)}` : 'Sin cobros este mes'}
+          sub={ingresosMesBruto > 0 ? `Neto: ${formatMonto(ingresosMesNeto)}` : 'Sin cobros en el período'}
           icon="trending_up"
           color="text-green-600"
         />
@@ -187,11 +269,18 @@ export default async function FacturacionPage() {
           icon="money_off"
           color="text-error"
         />
+        <MetricCard
+          label="Pendientes de cobro"
+          value={pendientesDeCobroCantidad}
+          sub={pendientesDeCobroCantidad > 0 ? formatMonto(pendientesDeCobroMonto) : 'Al día'}
+          icon="schedule"
+          color="text-amber-500"
+        />
       </div>
 
       {/* Tablas de detalle */}
       <div className="space-y-6">
-        <Seccion label="Prestadores que pagaron este mes" vacio={filasPrestadores.length === 0}>
+        <Seccion label={`Prestadores que pagaron en ${mesSeleccionado.label}`} vacio={filasPrestadores.length === 0}>
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-outline-variant/10">
@@ -225,7 +314,7 @@ export default async function FacturacionPage() {
           </table>
         </Seccion>
 
-        <Seccion label="Próximos vencimientos" vacio={filasVencimientos.length === 0}>
+        <Seccion label="Próximos cobros" vacio={filasProximosCobros.length === 0}>
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-outline-variant/10">
@@ -236,17 +325,27 @@ export default async function FacturacionPage() {
               </tr>
             </thead>
             <tbody>
-              {filasVencimientos.map((f) => (
-                <tr key={f.id} className="border-b border-outline-variant/5 hover:bg-surface-container-lowest transition-colors">
-                  <td className="px-6 py-3">
-                    <p className="font-medium text-on-surface">{f.profiles.nombre} {f.profiles.apellido}</p>
-                    <p className="text-xs text-on-surface-variant">{f.profiles.email}</p>
-                  </td>
-                  <td className="px-6 py-3 text-on-surface-variant">{PLAN_LABELS[f.plan ?? ''] ?? f.plan ?? '—'}</td>
-                  <td className="px-6 py-3 text-right font-medium text-on-surface">{formatMonto(Number(f.monto))}</td>
-                  <td className="px-6 py-3 text-on-surface-variant whitespace-nowrap">{formatFechaCorta(f.suscripcion_fin)}</td>
-                </tr>
-              ))}
+              {filasProximosCobros.map((f) => {
+                const atrasado = new Date(f.suscripcion_fin) < new Date(ahoraISO)
+                return (
+                  <tr key={f.id} className="border-b border-outline-variant/5 hover:bg-surface-container-lowest transition-colors">
+                    <td className="px-6 py-3">
+                      <p className="font-medium text-on-surface">{f.profiles.nombre} {f.profiles.apellido}</p>
+                      <p className="text-xs text-on-surface-variant">{f.profiles.email}</p>
+                    </td>
+                    <td className="px-6 py-3 text-on-surface-variant">{PLAN_LABELS[f.plan ?? ''] ?? f.plan ?? '—'}</td>
+                    <td className="px-6 py-3 text-right font-medium text-on-surface">{formatMonto(Number(f.monto))}</td>
+                    <td className="px-6 py-3 whitespace-nowrap">
+                      <span className="text-on-surface-variant">{formatFechaCorta(f.suscripcion_fin)}</span>
+                      {atrasado && (
+                        <span className="ml-2 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-red-100 text-error align-middle">
+                          Atrasado
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
         </Seccion>
@@ -277,6 +376,56 @@ export default async function FacturacionPage() {
               ))}
             </tbody>
           </table>
+        </Seccion>
+
+        <Seccion label="Historial de cobros" vacio={filasHistorial.length === 0}>
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-outline-variant/10">
+                <th className="text-left px-6 py-3 text-[11px] font-semibold uppercase tracking-widest text-on-surface-variant">Prestador</th>
+                <th className="text-left px-6 py-3 text-[11px] font-semibold uppercase tracking-widest text-on-surface-variant">Plan</th>
+                <th className="text-left px-6 py-3 text-[11px] font-semibold uppercase tracking-widest text-on-surface-variant">Fecha</th>
+                <th className="text-right px-6 py-3 text-[11px] font-semibold uppercase tracking-widest text-on-surface-variant">Bruto</th>
+                <th className="text-right px-6 py-3 text-[11px] font-semibold uppercase tracking-widest text-on-surface-variant">Neto</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filasHistorial.map((f) => (
+                <tr key={f.id} className="border-b border-outline-variant/5 hover:bg-surface-container-lowest transition-colors">
+                  <td className="px-6 py-3">
+                    <p className="font-medium text-on-surface">{f.profiles.nombre} {f.profiles.apellido}</p>
+                  </td>
+                  <td className="px-6 py-3 text-on-surface-variant">{PLAN_LABELS[f.plan ?? ''] ?? f.plan ?? '—'}</td>
+                  <td className="px-6 py-3 text-on-surface-variant whitespace-nowrap">{formatFechaCorta(f.fecha_pago)}</td>
+                  <td className="px-6 py-3 text-right font-medium text-on-surface">{formatMonto(Number(f.monto_bruto))}</td>
+                  <td className="px-6 py-3 text-right text-on-surface-variant">{f.monto_neto != null ? formatMonto(Number(f.monto_neto)) : '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {totalPaginasHistorial > 1 && (
+            <div className="flex items-center justify-between px-6 py-3 border-t border-outline-variant/10 text-sm">
+              <span className="text-on-surface-variant">
+                Página {paginaHistorial} de {totalPaginasHistorial}
+              </span>
+              <div className="flex gap-2">
+                {paginaHistorial > 1 ? (
+                  <Link href={hrefHistorial(paginaHistorial - 1)} className="btn-secondary px-3 py-1.5 text-xs">
+                    Anterior
+                  </Link>
+                ) : (
+                  <span className="px-3 py-1.5 text-xs text-on-surface-variant opacity-40">Anterior</span>
+                )}
+                {paginaHistorial < totalPaginasHistorial ? (
+                  <Link href={hrefHistorial(paginaHistorial + 1)} className="btn-secondary px-3 py-1.5 text-xs">
+                    Siguiente
+                  </Link>
+                ) : (
+                  <span className="px-3 py-1.5 text-xs text-on-surface-variant opacity-40">Siguiente</span>
+                )}
+              </div>
+            </div>
+          )}
         </Seccion>
       </div>
     </div>

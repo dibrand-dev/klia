@@ -3,7 +3,7 @@ import { Payment } from 'mercadopago'
 import { verificarCron } from '@/lib/cron-auth'
 import { serviceClient } from '@/lib/supabase/service'
 import { mpClient, mpAccessToken } from '@/lib/mercadopago'
-import { registrarPagoSuscripcion } from '@/lib/suscripcion/pagos'
+import { registrarPagoSuscripcion, avanzarSuscripcionFin } from '@/lib/suscripcion/pagos'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -16,7 +16,7 @@ export const dynamic = 'force-dynamic'
 type AuthorizedPaymentSearchItem = {
   id: number
   preapproval_id: string
-  payment: { id: number; status: string; transaction_amount: number }
+  payment?: { id?: number; status: string; transaction_amount: number }
 }
 
 // Sin &limit (ver fix en el webhook: MP responde 400 "Invalid value for
@@ -56,7 +56,7 @@ export async function GET(req: NextRequest) {
 
   const { data: subs, error: errSubs } = await db
     .from('suscripciones')
-    .select('id, terapeuta_id, plan, mp_preapproval_id')
+    .select('id, terapeuta_id, plan, estado, mp_preapproval_id')
     .not('mp_preapproval_id', 'is', null)
 
   if (errSubs) {
@@ -66,6 +66,7 @@ export async function GET(req: NextRequest) {
 
   let suscripcionesProcesadas = 0
   let pagosConciliados = 0
+  let pagosSaltados = 0
   let errores = 0
 
   // Una suscripción que falla (ej. authorized_payments/search cayó para esa
@@ -78,13 +79,24 @@ export async function GET(req: NextRequest) {
       const authorizedPayments = await buscarTodosLosAuthorizedPayments(sub.mp_preapproval_id)
 
       for (const ap of authorizedPayments) {
+        const paymentId = ap.payment?.id
+        if (!paymentId) {
+          // Un authorized_payment puede existir sin pago asociado todavía
+          // (cobro programado a futuro que aún no se intentó) — nada que
+          // conciliar, y referenciar ap.payment.id para loguear el error
+          // rompería igual si lo hiciéramos en el catch de abajo.
+          console.error('[cron/conciliar-pagos] authorized_payment sin payment.id, se salta', ap.id)
+          pagosSaltados++
+          continue
+        }
+
         try {
-          const paymentDetail = await new Payment(mpClient).get({ id: ap.payment.id })
+          const paymentDetail = await new Payment(mpClient).get({ id: paymentId })
 
           await registrarPagoSuscripcion(db, {
             terapeuta_id: sub.terapeuta_id,
             suscripcion_id: sub.id,
-            mp_payment_id: String(ap.payment.id),
+            mp_payment_id: String(paymentId),
             mp_preapproval_id: sub.mp_preapproval_id,
             plan: sub.plan,
             monto_bruto: paymentDetail.transaction_amount ?? 0,
@@ -95,7 +107,7 @@ export async function GET(req: NextRequest) {
           })
           pagosConciliados++
         } catch (err) {
-          console.error('[cron/conciliar-pagos] error conciliando un payment', ap.payment.id, err)
+          console.error('[cron/conciliar-pagos] error conciliando un payment', paymentId, err)
           errores++
         }
       }
@@ -103,7 +115,15 @@ export async function GET(req: NextRequest) {
       console.error('[cron/conciliar-pagos] error conciliando suscripcion', sub.id, err)
       errores++
     }
+
+    // Independiente de si esta corrida encontró pagos nuevos: next_payment_date
+    // puede haber cambiado del lado de MP sin que medie un pago (ej. ajuste
+    // administrativo), y una corrida anterior pudo haber fallado a mitad de
+    // camino dejando suscripcion_fin desactualizado.
+    if (sub.estado === 'authorized') {
+      await avanzarSuscripcionFin(db, sub.terapeuta_id, sub.id, sub.mp_preapproval_id)
+    }
   }
 
-  return NextResponse.json({ suscripcionesProcesadas, pagosConciliados, errores })
+  return NextResponse.json({ suscripcionesProcesadas, pagosConciliados, pagosSaltados, errores })
 }
