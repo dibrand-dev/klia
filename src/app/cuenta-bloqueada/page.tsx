@@ -269,7 +269,7 @@ export default async function CuentaBloqueadaPage() {
 
               <div style={{ fontSize: 12, color: '#AEB5C0', marginBottom: 18, display: 'flex', alignItems: 'center', gap: 6, justifyContent: 'center' }}>
                 <svg viewBox="0 0 24 24" width="12" height="12" stroke="currentColor" strokeWidth="2" fill="none"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
-                Reintentaremos el cobro en 48 hs si no actualizás
+                Mercado Pago volverá a intentar el cobro
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column' as const, gap: 10 }}>
