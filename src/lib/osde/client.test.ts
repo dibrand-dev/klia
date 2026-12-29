@@ -53,9 +53,44 @@ test('getAccessToken: pide un token nuevo y lo cachea (no vuelve a pedirlo dentr
   assert.equal(llamadas, 1) // la segunda vino de cache, no pegó a OSDE de nuevo
 })
 
-test('getAccessToken: login fallido (401 Invalid ApiKey) lanza', async () => {
+test('getAccessToken: login fallido (401 Invalid ApiKey) lanza con mensaje de diagnóstico, sin exponer credenciales', async () => {
   global.fetch = (async () => jsonResponse(401, { error: 'invalid_client', error_description: 'Invalid ApiKey' })) as typeof fetch
-  await assert.rejects(() => getAccessToken())
+  await assert.rejects(() => getAccessToken(), (err: Error) => {
+    assert.match(err.message, /^Login OSDE falló con status 401 \(host=gateway\.test-osde\.com\.ar, id_len=14, secret_len=18, espacios_en_env=false\)$/)
+    // El client id/secret de prueba no deben aparecer en ninguna forma en el mensaje.
+    assert.doesNotMatch(err.message, /test-client-id|test-client-secret/)
+    return true
+  })
+})
+
+test('getAccessToken: .trim() en las env vars — espacios de borde no rompen el login ni el header Authorization', async () => {
+  process.env.OSDE_BASE_URL = '  https://gateway.test-osde.com.ar/  ' // con espacios y barra final
+  process.env.OSDE_CLIENT_ID = ' test-client-id\n'
+  process.env.OSDE_CLIENT_SECRET = '\ttest-client-secret '
+
+  let urlRecibida = ''
+  let authRecibido = ''
+  global.fetch = (async (url: string, init?: RequestInit) => {
+    urlRecibida = String(url)
+    authRecibido = (init?.headers as Record<string, string>)?.Authorization ?? ''
+    return jsonResponse(200, { access_token: 'token-1', expires_in: 1600, token_type: 'Bearer' })
+  }) as typeof fetch
+
+  const token = await getAccessToken()
+  assert.equal(token, 'token-1')
+  // Sin doble barra ("//os-oauthv2login") pese a que la env var terminaba en "/".
+  assert.equal(urlRecibida, 'https://gateway.test-osde.com.ar/os-oauthv2login')
+  // El Basic de Authorization usa los valores YA trimeados, no los crudos con espacios.
+  assert.equal(authRecibido, `Basic ${Buffer.from('test-client-id:test-client-secret').toString('base64')}`)
+})
+
+test('getAccessToken: login fallido con espacios en alguna env var -> espacios_en_env=true en el mensaje', async () => {
+  process.env.OSDE_CLIENT_ID = ' test-client-id' // con espacio al borde
+  global.fetch = (async () => jsonResponse(401, { error: 'invalid_client' })) as typeof fetch
+  await assert.rejects(() => getAccessToken(), (err: Error) => {
+    assert.match(err.message, /espacios_en_env=true/)
+    return true
+  })
 })
 
 test('osdeCancelar: 401 "Access Token expired" dispara un reintento con token nuevo, y tiene éxito', async () => {

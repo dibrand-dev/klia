@@ -33,10 +33,25 @@ async function fetchConTimeout(url: string, init: RequestInit): Promise<Response
 
 type RespuestaLogin = { access_token: string; expires_in: number; token_type: string; email?: string }
 
+// Detecta espacios/saltos de línea al borde en el valor CRUDO de la env var
+// (antes de trim) — típico de un copy-paste a Vercel. Nunca se usa el valor
+// en sí, solo este booleano, para el diagnóstico del 401.
+function tieneEspaciosAlBorde(valorCrudo: string): boolean {
+  return valorCrudo !== valorCrudo.trim()
+}
+
 async function solicitarNuevoToken(): Promise<{ accessToken: string; expiresIn: number }> {
-  const baseUrl = getEnvVar('OSDE_BASE_URL')
-  const clientId = getEnvVar('OSDE_CLIENT_ID')
-  const clientSecret = getEnvVar('OSDE_CLIENT_SECRET')
+  const baseUrlCruda = getEnvVar('OSDE_BASE_URL')
+  const clientIdCrudo = getEnvVar('OSDE_CLIENT_ID')
+  const clientSecretCrudo = getEnvVar('OSDE_CLIENT_SECRET')
+  const espaciosEnEnv = [baseUrlCruda, clientIdCrudo, clientSecretCrudo].some(tieneEspaciosAlBorde)
+
+  // .trim() en las tres — y a la base URL además se le sacan las barras
+  // finales, para que no quede un "//os-oauthv2login" si la env var en
+  // Vercel termina en "/".
+  const baseUrl = baseUrlCruda.trim().replace(/\/+$/, '')
+  const clientId = clientIdCrudo.trim()
+  const clientSecret = clientSecretCrudo.trim()
   const basic = Buffer.from(`${clientId}:${clientSecret}`).toString('base64')
 
   let res: Response
@@ -56,8 +71,19 @@ async function solicitarNuevoToken(): Promise<{ accessToken: string; expiresIn: 
 
   if (!res.ok) {
     // Nunca loguear el body de la respuesta de login (podría traer datos de
-    // la cuenta OSDE) — solo el status.
-    throw new Error(`Login OSDE falló con status ${res.status}`)
+    // la cuenta OSDE), ni el client id/secret ni nada derivado de ellos
+    // (prefijo, hash) — solo status, host, largos y si había espacios de
+    // borde, para poder diagnosticar un 401 "las credenciales andan por
+    // curl pero no desde acá" sin exponer nada sensible.
+    let host = 'desconocido'
+    try {
+      host = new URL(baseUrl).hostname
+    } catch {
+      // baseUrl mal formada — host queda en 'desconocido', no hace falta más.
+    }
+    throw new Error(
+      `Login OSDE falló con status ${res.status} (host=${host}, id_len=${clientId.length}, secret_len=${clientSecret.length}, espacios_en_env=${espaciosEnEnv})`,
+    )
   }
 
   const data = (await res.json().catch(() => null)) as RespuestaLogin | null
