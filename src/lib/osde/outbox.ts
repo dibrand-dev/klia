@@ -167,9 +167,20 @@ export async function processOutbox(
       const resultado = await enviarUnaFila(db, claimado as FilaOutbox, outboxMaxIntentos)
       if (resultado === 'enviado') enviados++
       else errores++
-    } catch {
-      console.error('[osde/outbox] error inesperado procesando una fila')
+    } catch (err) {
+      // Acá caen los errores que enviarUnaFila no atrapa — ej. si falta una
+      // env var de OSDE (getEnvVar en client.ts tira antes de llegar a
+      // hacer ningún fetch). Nunca más un catch mudo: se guarda el mensaje
+      // (son mensajes propios de client.ts/reconstruir-appointment.ts, sin
+      // tokens, secret, CUIT, DNI ni datos de Patient) y se respeta el
+      // mismo límite de intentos que usa enviarUnaFila.
       errores++
+      const mensaje = (err instanceof Error ? err.message : 'Error desconocido').slice(0, 300)
+      console.error('[osde/outbox] error inesperado procesando una fila:', mensaje)
+      const fila = claimado as FilaOutbox
+      const update: { ultimo_error: string; estado?: 'error' } = { ultimo_error: mensaje }
+      if (fila.intentos >= outboxMaxIntentos) update.estado = 'error'
+      await db.from('osde_outbox').update(update).eq('id', fila.id)
     }
   }
 
