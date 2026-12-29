@@ -178,12 +178,22 @@ export async function evaluarMora(
         month: 'long',
         year: 'numeric',
       })
-      deps.enviarEmail({
-        destinatario: datosPerfil.email,
-        nombreDestinatario: datosPerfil.nombre ?? datosPerfil.email,
-        asunto: 'No pudimos cobrar tu suscripción a Klia',
-        htmlContent: emailPagoFallido(datosPerfil.nombre ?? datosPerfil.email, sub.plan ?? 'Premium', fechaLimiteFormateada),
-      }).catch(() => {})
+      try {
+        await deps.enviarEmail({
+          destinatario: datosPerfil.email,
+          nombreDestinatario: datosPerfil.nombre ?? datosPerfil.email,
+          asunto: 'No pudimos cobrar tu suscripción a Klia',
+          htmlContent: emailPagoFallido(datosPerfil.nombre ?? datosPerfil.email, sub.plan ?? 'Premium', fechaLimiteFormateada),
+        })
+      } catch (err) {
+        // Sin esto, mora_desde ya quedó marcada y el cron nunca vuelve a
+        // intentar avisar — entroEnMoraAhora solo es true una vez, en la
+        // corrida que hace el reclamo atómico. Se revierte a null para que
+        // la próxima corrida la vuelva a reclamar y reintente el mail.
+        console.error('[evaluarMora] error al enviar el aviso de mora, se revierte mora_desde para reintentar', suscripcionId, err)
+        await db.from('suscripciones').update({ mora_desde: null, updated_at: new Date().toISOString() }).eq('id', suscripcionId)
+        return
+      }
     }
 
     if (Date.now() >= limiteMs && datosPerfil.estado_cuenta !== 'bloqueada') {
