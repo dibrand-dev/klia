@@ -1,88 +1,80 @@
 import { redirect } from 'next/navigation'
-import Image from 'next/image'
-import dynamic from 'next/dynamic'
 import Link from 'next/link'
+import Image from 'next/image'
 import { mpPublicKey } from '@/lib/mercadopago'
+import { createClient } from '@/lib/supabase/server'
+import { IconChevronLeft } from '@/components/suscripcion/icons'
+import styles from '@/components/suscripcion/checkout.module.css'
+import { PLAN_NOMBRE } from '@/lib/suscripcion/planes-meta'
+import CheckoutResumen from '@/components/suscripcion/CheckoutResumen'
 
 export const metadata = { title: 'Checkout — KLIA' }
 
-const CheckoutBrick = dynamic(() => import('@/components/suscripcion/CheckoutBrick'), { ssr: false })
-
-const PLAN_NOMBRES: Record<string, string> = {
-  esencial: 'Esencial',
-  profesional: 'Profesional',
-  premium: 'Premium',
-}
-
-export default function CheckoutPage({
+export default async function CheckoutPage({
   searchParams,
 }: {
   searchParams: { preference_id?: string; plan?: string; monto?: string; modalidad?: string }
 }) {
-  const preferenceId = searchParams.preference_id ?? ''
   const plan = searchParams.plan ?? ''
-  const monto = Number(searchParams.monto ?? 0)
-  const modalidad = (searchParams.modalidad ?? 'mensual') as 'mensual' | 'anual'
+  const preferenceId = searchParams.preference_id ?? ''
+  const modalidadParam = searchParams.modalidad === 'anual' ? 'anual' : 'mensual'
+  let monto = Number(searchParams.monto ?? 0)
 
   if (!preferenceId || !plan || !monto) redirect('/planes')
 
-  const planNombre = PLAN_NOMBRES[plan] ?? plan
+  const supabase = createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) redirect('/planes')
+
+  // El anual hoy no se muestra (ver rediseño de /planes): si llega por URL,
+  // se trata como mensual y el monto se recalcula desde `planes`, nunca
+  // desde el query param (que traería el precio anual, incorrecto acá).
+  if (modalidadParam === 'anual') {
+    const { data: planData } = await supabase
+      .from('planes')
+      .select('precio_mensual')
+      .eq('slug', plan)
+      .eq('activo', true)
+      .single()
+    if (!planData) redirect('/planes')
+    monto = Number(planData.precio_mensual)
+  }
+
+  const { data: modulosData } = await supabase
+    .from('modulos_config')
+    .select('modulo_id, nombre, planes')
+    .eq('activo', true)
+    .order('modulo_id')
+
+  const modulosIncluidos = (modulosData ?? [])
+    .filter((m) => m.planes.includes(plan))
+    .map((m) => m.nombre)
+
+  const planNombre = PLAN_NOMBRE[plan] ?? plan
 
   return (
-    <div style={{
-      fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
-      color: '#0B1220',
-      background: '#FAFBFC',
-      backgroundImage: 'radial-gradient(circle at 20% 0%, rgba(79,70,229,0.04) 0%, transparent 35%)',
-      fontSize: 14,
-      lineHeight: 1.55,
-      WebkitFontSmoothing: 'antialiased' as const,
-      minHeight: '100vh',
-      display: 'flex',
-      flexDirection: 'column' as const,
-    }}>
-
-      {/* Logo */}
-      <div style={{ padding: '28px 24px 0', display: 'flex', justifyContent: 'center' }}>
-        <Image src="/logo.svg" alt="KLIA" width={80} height={36} style={{ height: 36, width: 'auto' }} />
-      </div>
-
-      <main style={{ flex: 1, width: '100%', maxWidth: 600, margin: '0 auto', padding: '40px 24px 60px' }}>
-
-        {/* Back link */}
-        <Link
-          href="/cuenta-bloqueada"
-          style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, color: '#5B6472', textDecoration: 'none', marginBottom: 28 }}
-        >
-          <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" strokeWidth="2" fill="none">
-            <path d="M19 12H5M12 19l-7-7 7-7"/>
-          </svg>
+    <div className={styles.page}>
+      <header className={styles.tb}>
+        <Image src="/logo.svg" alt="Klia" width={80} height={36} style={{ height: 36, width: 'auto' }} />
+        <Link href="/cuenta-bloqueada" className={styles.tl}>
+          <IconChevronLeft />
           Cambiar plan
         </Link>
+      </header>
 
-        {/* Plan summary */}
-        <div style={{ background: '#fff', border: '1px solid #E7E9EE', borderRadius: 16, padding: '20px 24px', marginBottom: 24, display: 'flex', alignItems: 'center', justifyContent: 'space-between', boxShadow: '0 1px 2px rgba(16,24,40,.04)' }}>
-          <div>
-            <p style={{ fontWeight: 600, color: '#0B1220', margin: 0, fontSize: 15 }}>Plan {planNombre}</p>
-            <p style={{ fontSize: 13, color: '#5B6472', margin: '2px 0 0', textTransform: 'capitalize' }}>{modalidad}</p>
-          </div>
-          <div style={{ textAlign: 'right' }}>
-            <p style={{ fontSize: 22, fontWeight: 700, color: '#0B1220', margin: 0 }}>
-              ${monto.toLocaleString('es-AR')}
-            </p>
-            <p style={{ fontSize: 12, color: '#8A93A1', margin: '2px 0 0' }}>/mes · ARS</p>
-          </div>
-        </div>
+      <main style={{ width: '100%' }}>
+        <section className={styles.hero}>
+          <h1>Confirmá tu suscripción</h1>
+        </section>
 
-        {/* Checkout Brick */}
-        <CheckoutBrick
-          preferenceId={preferenceId}
-          monto={monto}
+        <CheckoutResumen
           plan={plan}
-          modalidad={modalidad}
+          planNombre={planNombre}
+          monto={monto}
+          modulosIncluidos={modulosIncluidos}
+          payerEmail={user.email ?? ''}
           publicKey={mpPublicKey}
         />
-
       </main>
 
       <footer style={{ marginTop: 'auto', padding: '22px 24px 28px', textAlign: 'center', fontSize: 12, color: '#AEB5C0', lineHeight: 1.7 }}>
