@@ -57,7 +57,6 @@ export default function CheckoutBrick({ preferenceId, monto, plan, modalidad, pu
           paymentMethods: {
             creditCard: 'all',
             debitCard: 'all',
-            mercadoPago: ['wallet_purchase'],
           },
           visual: {
             style: { customVariables: { borderRadius: '12px' } },
