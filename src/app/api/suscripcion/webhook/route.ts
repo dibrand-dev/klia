@@ -118,6 +118,25 @@ async function obtenerProfile(db: ReturnType<typeof serviceClient>, terapeutaId:
   return data
 }
 
+// Al pausar/cancelar una preapproval vieja (ej. el cancel-en-MP que hace
+// procesar/route.ts al cambiar de plan) la cuenta real sigue activa por la
+// suscripción nueva — este webhook, que llega async y puede tardar, no debe
+// pisarla ni avisarle al usuario de un "problema de pago" que no existe.
+async function tieneOtraSuscripcionAuthorized(
+  db: ReturnType<typeof serviceClient>,
+  terapeutaId: string,
+  suscripcionIdExcluir: string,
+): Promise<boolean> {
+  const { data } = await db
+    .from('suscripciones')
+    .select('id')
+    .eq('terapeuta_id', terapeutaId)
+    .eq('estado', 'authorized')
+    .neq('id', suscripcionIdExcluir)
+    .limit(1)
+  return (data?.length ?? 0) > 0
+}
+
 export async function POST(req: NextRequest) {
   try {
     const rawBody = await req.text()
@@ -296,11 +315,11 @@ export async function POST(req: NextRequest) {
 
       const { data: sub } = await db
         .from('suscripciones')
-        .select('terapeuta_id, plan')
+        .select('id, terapeuta_id, plan')
         .eq('mp_preapproval_id', preapprovalId)
         .single()
 
-      if (sub) {
+      if (sub && !(await tieneOtraSuscripcionAuthorized(db, sub.terapeuta_id, sub.id))) {
         await db
           .from('profiles')
           .update({ estado_cuenta: 'bloqueada' })
@@ -324,11 +343,11 @@ export async function POST(req: NextRequest) {
 
       const { data: sub } = await db
         .from('suscripciones')
-        .select('terapeuta_id, suscripcion_fin')
+        .select('id, terapeuta_id, suscripcion_fin')
         .eq('mp_preapproval_id', preapprovalId)
         .single()
 
-      if (sub) {
+      if (sub && !(await tieneOtraSuscripcionAuthorized(db, sub.terapeuta_id, sub.id))) {
         await db
           .from('profiles')
           .update({ estado_cuenta: 'cancelada' })

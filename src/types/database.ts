@@ -2419,6 +2419,7 @@ export type Database = {
           monto: number
           suscripcion_inicio: string | null
           suscripcion_fin: string | null
+          mora_desde: string | null
           created_at: string
           updated_at: string
         }
@@ -2433,6 +2434,7 @@ export type Database = {
           monto: number
           suscripcion_inicio?: string | null
           suscripcion_fin?: string | null
+          mora_desde?: string | null
           created_at?: string
           updated_at?: string
         }
@@ -2441,6 +2443,7 @@ export type Database = {
           mp_preapproval_id?: string | null
           suscripcion_inicio?: string | null
           suscripcion_fin?: string | null
+          mora_desde?: string | null
           updated_at?: string
         }
         Relationships: []
