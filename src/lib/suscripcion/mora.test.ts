@@ -98,12 +98,13 @@ function crearDbFake(tablas: Record<string, Row[]>) {
   return { from: (tabla: string) => builder(tabla) } as unknown as Parameters<typeof evaluarMora>[0]
 }
 
-function enviarEmailFake() {
+function enviarEmailFake(resultado: 'ok' | 'falla' = 'ok') {
   const llamadas: unknown[] = []
   return {
     llamadas,
     fn: (async (args: unknown) => {
       llamadas.push(args)
+      if (resultado === 'falla') throw new Error('Brevo caído')
       return { messageId: 'msg-1' }
     }) as Parameters<typeof evaluarMora>[2]['enviarEmail'],
   }
@@ -165,4 +166,21 @@ test('mora de más de los días de gracia: bloquea la cuenta', async () => {
   assert.equal(suscripciones[0].mora_desde, fechaRechazo)
   assert.equal(profiles[0].estado_cuenta, 'bloqueada')
   assert.equal(llamadas.length, 1) // recién entra en mora en esta corrida, también avisa
+})
+
+test('envío del aviso falla: se revierte mora_desde y no bloquea, para que el cron reintente', async () => {
+  const fechaRechazo = haceDias(10) // > 7 días de gracia, para ver que tampoco bloquea
+  const suscripciones = [{ id: 's4', terapeuta_id: 't4', mora_desde: null, estado: 'authorized', plan: 'premium', created_at: '2026-01-01T00:00:00Z' }]
+  const profiles = [{ id: 't4', nombre: 'Dani', email: 'dani@x.com', es_cuenta_prueba: false, estado_cuenta: 'activa' }]
+  const pagos_suscripcion = [{ suscripcion_id: 's4', estado: 'rejected', fecha_pago: fechaRechazo }]
+  const configuracion_global = [{ id: 1, dias_gracia_pago: 7 }]
+
+  const db = crearDbFake({ suscripciones, profiles, pagos_suscripcion, configuracion_global })
+  const { llamadas, fn } = enviarEmailFake('falla')
+
+  await assert.doesNotReject(evaluarMora(db, 's4', { enviarEmail: fn }))
+
+  assert.equal(llamadas.length, 1) // se intentó enviar
+  assert.equal(suscripciones[0].mora_desde, null) // revertido, no queda "perdido" en mora sin aviso
+  assert.equal(profiles[0].estado_cuenta, 'activa') // no se bloqueó con el aviso sin confirmar
 })
