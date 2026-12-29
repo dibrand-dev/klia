@@ -6,6 +6,22 @@ import { es } from 'date-fns/locale'
 import { fromZonedTime, toZonedTime } from 'date-fns-tz'
 import { ARGENTINA_TZ } from '@/lib/timezone'
 import SelectorMesFacturacion from '@/components/ops/SelectorMesFacturacion'
+import { obtenerDiasGracia } from '@/lib/suscripcion/mora'
+
+const MS_POR_DIA = 24 * 60 * 60 * 1000
+
+// Mismo criterio que evaluarMora(): si la cuenta ya está bloqueada, "Suspendida";
+// si todavía está en el período de gracia, "En mora · se suspende DD/MM";
+// si no hay mora_desde (pago aislado que no llegó a afectar la cuenta —
+// ej. no era la suscripción authorized vigente), un fallback neutro.
+function motivoFallo(estadoCuenta: string | undefined, moraDesde: string | null | undefined, diasGracia: number): string {
+  if (estadoCuenta === 'bloqueada') return 'Suspendida'
+  if (moraDesde) {
+    const limite = new Date(new Date(moraDesde).getTime() + diasGracia * MS_POR_DIA)
+    return `En mora · se suspende ${format(toZonedTime(limite, ARGENTINA_TZ), 'dd/MM', { locale: es })}`
+  }
+  return 'Rechazado'
+}
 
 export const metadata = { title: 'Facturación — Klia Ops' }
 
@@ -149,11 +165,12 @@ export default async function FacturacionPage({
       .eq('estado', 'pending')
       .eq('profiles.es_cuenta_prueba', false),
     db
-      .from('suscripciones')
-      .select('*, profiles!inner(es_cuenta_prueba)', { count: 'exact', head: true })
-      .eq('estado', 'paused')
+      .from('pagos_suscripcion')
+      .select('id, profiles!inner(es_cuenta_prueba)', { count: 'exact', head: true })
+      .in('estado', ['rejected', 'cancelled'])
       .eq('profiles.es_cuenta_prueba', false)
-      .gte('updated_at', inicioMesActual),
+      .gte('fecha_pago', inicioMesActual)
+      .lt('fecha_pago', finMesActual),
     db
       .from('suscripciones')
       .select('monto, profiles!inner(es_cuenta_prueba)')
@@ -178,14 +195,14 @@ export default async function FacturacionPage({
       .limit(50),
     db
       .from('pagos_suscripcion')
-      .select('id, plan, monto_bruto, fecha_pago, profiles!inner(nombre, apellido, email, es_cuenta_prueba)')
+      .select('id, plan, monto_bruto, fecha_pago, suscripcion_id, profiles!inner(nombre, apellido, email, es_cuenta_prueba, estado_cuenta)')
       .in('estado', ['rejected', 'cancelled'])
       .eq('profiles.es_cuenta_prueba', false)
       .order('fecha_pago', { ascending: false })
       .limit(50),
     db
       .from('suscripciones')
-      .select('id, plan, monto, updated_at, profiles!inner(nombre, apellido, email, es_cuenta_prueba)')
+      .select('id, plan, monto, updated_at, mora_desde, profiles!inner(nombre, apellido, email, es_cuenta_prueba, estado_cuenta)')
       .eq('estado', 'paused')
       .eq('profiles.es_cuenta_prueba', false)
       .order('updated_at', { ascending: false })
@@ -224,12 +241,47 @@ export default async function FacturacionPage({
   // Pagos fallidos: dos fuentes distintas (pagos rechazados/cancelados, y
   // suscripciones pausadas) fusionadas en una sola lista ordenada por
   // fecha — "Pagos fallidos" es una sola sección en el diseño actual, no dos.
-  type FilaFallo = { id: string; tipo: 'Pago rechazado' | 'Suscripción pausada'; plan: string | null; monto: number; fecha: string; profiles: PerfilBasico }
-  const fallosPagos = ((pagosRechazados ?? []) as unknown as Array<{ id: string; plan: string | null; monto_bruto: number; fecha_pago: string; profiles: PerfilBasico }>).map(
-    (p): FilaFallo => ({ id: `pago-${p.id}`, tipo: 'Pago rechazado', plan: p.plan, monto: p.monto_bruto, fecha: p.fecha_pago, profiles: p.profiles }),
+  // El motivo de cada fila sigue el mismo criterio que evaluarMora(): hace
+  // falta mora_desde de la suscripción asociada, que pagos_suscripcion no
+  // trae directo — se resuelve con una consulta aparte por los
+  // suscripcion_id de los pagos rechazados de esta página.
+  type PerfilConEstado = PerfilBasico & { estado_cuenta: string }
+  type FilaPagoRechazado = { id: string; plan: string | null; monto_bruto: number; fecha_pago: string; suscripcion_id: string | null; profiles: PerfilConEstado }
+  type FilaSuscripcionPausada = { id: string; plan: string | null; monto: number; updated_at: string; mora_desde: string | null; profiles: PerfilConEstado }
+
+  const filasPagosRechazados = (pagosRechazados ?? []) as unknown as FilaPagoRechazado[]
+  const filasSuscripcionesPausadas = (suscripcionesPausadas ?? []) as unknown as FilaSuscripcionPausada[]
+
+  const idsSuscripcionDeRechazos = Array.from(
+    new Set(filasPagosRechazados.map((p) => p.suscripcion_id).filter((id): id is string => !!id)),
   )
-  const fallosSuscripciones = ((suscripcionesPausadas ?? []) as unknown as Array<{ id: string; plan: string | null; monto: number; updated_at: string; profiles: PerfilBasico }>).map(
-    (s): FilaFallo => ({ id: `sus-${s.id}`, tipo: 'Suscripción pausada', plan: s.plan, monto: s.monto, fecha: s.updated_at, profiles: s.profiles }),
+  const { data: suscripcionesDeRechazos } = idsSuscripcionDeRechazos.length
+    ? await db.from('suscripciones').select('id, mora_desde').in('id', idsSuscripcionDeRechazos)
+    : { data: [] as { id: string; mora_desde: string | null }[] }
+  const moraPorSuscripcionId = new Map((suscripcionesDeRechazos ?? []).map((s) => [s.id, s.mora_desde]))
+
+  const diasGracia = await obtenerDiasGracia(db)
+
+  type FilaFallo = { id: string; motivo: string; plan: string | null; monto: number; fecha: string; profiles: PerfilBasico }
+  const fallosPagos = filasPagosRechazados.map(
+    (p): FilaFallo => ({
+      id: `pago-${p.id}`,
+      motivo: motivoFallo(p.profiles.estado_cuenta, p.suscripcion_id ? moraPorSuscripcionId.get(p.suscripcion_id) : null, diasGracia),
+      plan: p.plan,
+      monto: p.monto_bruto,
+      fecha: p.fecha_pago,
+      profiles: p.profiles,
+    }),
+  )
+  const fallosSuscripciones = filasSuscripcionesPausadas.map(
+    (s): FilaFallo => ({
+      id: `sus-${s.id}`,
+      motivo: motivoFallo(s.profiles.estado_cuenta, s.mora_desde, diasGracia),
+      plan: s.plan,
+      monto: s.monto,
+      fecha: s.updated_at,
+      profiles: s.profiles,
+    }),
   )
   const filasFallos = [...fallosPagos, ...fallosSuscripciones].sort((a, b) => b.fecha.localeCompare(a.fecha))
 
@@ -379,7 +431,7 @@ export default async function FacturacionPage({
                     <p className="text-xs text-on-surface-variant">{f.profiles.email}</p>
                   </td>
                   <td className="px-6 py-3 text-on-surface-variant">{PLAN_LABELS[f.plan ?? ''] ?? f.plan ?? '—'}</td>
-                  <td className="px-6 py-3 text-on-surface-variant">{f.tipo}</td>
+                  <td className="px-6 py-3 text-on-surface-variant">{f.motivo}</td>
                   <td className="px-6 py-3 text-right font-medium text-on-surface">{formatMonto(Number(f.monto))}</td>
                   <td className="px-6 py-3 text-on-surface-variant whitespace-nowrap">{formatFechaCorta(f.fecha)}</td>
                 </tr>

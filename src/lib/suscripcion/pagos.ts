@@ -5,6 +5,7 @@
 
 import { preApproval } from '@/lib/mercadopago'
 import { avisarDatosFacturacion } from '@/lib/facturacion/aviso'
+import { evaluarMora } from '@/lib/suscripcion/mora'
 import type { serviceClient } from '@/lib/supabase/service'
 
 type Db = ReturnType<typeof serviceClient>
@@ -35,8 +36,16 @@ export async function guardarPagoSuscripcion(db: Db, pago: DatosPagoSuscripcion)
 // — no viene en el Payment ni en el authorized_payment, hay que releerlo de
 // la preapproval y propagarlo. Sin esto, suscripcion_fin queda clavado en
 // la fecha del primer pago y nunca avanza en las renovaciones.
+//
+// Si la suscripción está en mora (mora_desde no es null) no se avanza nada
+// — no tiene sentido extender la validez de algo que puede terminar
+// suspendido por el mismo cobro que falló, y evaluarMora ya la limpia en
+// cuanto un pago nuevo la saca de mora.
 export async function avanzarSuscripcionFin(db: Db, terapeutaId: string, suscripcionId: string, preapprovalId: string): Promise<void> {
   try {
+    const { data: sub } = await db.from('suscripciones').select('mora_desde').eq('id', suscripcionId).maybeSingle()
+    if (sub?.mora_desde != null) return
+
     const detail = await preApproval.get({ id: preapprovalId })
     const nextPaymentDate = detail.next_payment_date ?? null
     if (!nextPaymentDate) return
@@ -48,12 +57,15 @@ export async function avanzarSuscripcionFin(db: Db, terapeutaId: string, suscrip
   }
 }
 
-// Flujo completo que dispara un pago: guardar en pagos_suscripcion y, si
-// quedó approved, avanzar suscripcion_fin y avisar de datos de facturación
-// faltantes (ambos ya son idempotentes puertas adentro, así que llamar esto
-// de nuevo para un pago ya conciliado no duplica nada).
+// Flujo completo que dispara un pago: guardar en pagos_suscripcion,
+// reevaluar mora (un rejected/cancelled puede recién meter a la suscripción
+// en mora; un approved puede recién sacarla) y, si quedó approved, avanzar
+// suscripcion_fin y avisar de datos de facturación faltantes (todo ya es
+// idempotente puertas adentro, así que llamar esto de nuevo para un pago ya
+// conciliado no duplica nada).
 export async function registrarPagoSuscripcion(db: Db, pago: DatosPagoSuscripcion): Promise<void> {
   await guardarPagoSuscripcion(db, pago)
+  await evaluarMora(db, pago.suscripcion_id)
   if (pago.estado !== 'approved') return
 
   await avanzarSuscripcionFin(db, pago.terapeuta_id, pago.suscripcion_id, pago.mp_preapproval_id)

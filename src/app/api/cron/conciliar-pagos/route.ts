@@ -4,6 +4,7 @@ import { verificarCron } from '@/lib/cron-auth'
 import { serviceClient } from '@/lib/supabase/service'
 import { mpClient, mpAccessToken } from '@/lib/mercadopago'
 import { registrarPagoSuscripcion, avanzarSuscripcionFin } from '@/lib/suscripcion/pagos'
+import { evaluarMora } from '@/lib/suscripcion/mora'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -114,6 +115,15 @@ export async function GET(req: NextRequest) {
     } catch (err) {
       console.error('[cron/conciliar-pagos] error conciliando suscripcion', sub.id, err)
       errores++
+    }
+
+    // evaluarMora corre siempre para las suscripciones authorized, incluso
+    // si la consulta a MP de arriba falló entera — es la única forma de que
+    // el reloj de gracia siga avanzando día a día cuando no hay pagos
+    // nuevos que lo disparen (el usuario con la tarjeta rota no genera
+    // nuevos authorized_payments hasta que la actualiza).
+    if (sub.estado === 'authorized') {
+      await evaluarMora(db, sub.id)
     }
 
     // Independiente de si esta corrida encontró pagos nuevos: next_payment_date

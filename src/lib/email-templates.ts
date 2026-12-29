@@ -253,11 +253,20 @@ export function emailDatosFacturacion({ nombre }: { nombre: string }): string {
   `, 'Completá tus datos de facturación — Klia')
 }
 
-export function emailPagoFallido(nombre: string, plan: string): string {
+// fechaLimite solo se pasa cuando la cuenta acaba de entrar en mora (ver
+// src/lib/suscripcion/mora.ts) — ahí sí sabemos desde cuándo corre la
+// gracia y hasta cuándo. La rama 'paused' del webhook de MP no tiene esa
+// fecha (MP ya pausó la suscripción, no hay gracia que ofrecer) y conserva
+// el texto original.
+export function emailPagoFallido(nombre: string, plan: string, fechaLimite?: string): string {
   return baseTemplate(`
     ${icon('⚠️', '#fffbeb')}
-    ${h1('No pudimos procesar tu pago')}
-    ${para(`Hola <strong style="color:#2b2f38;font-weight:600;">${nombre}</strong>, no pudimos procesar el pago de tu suscripción al plan <strong style="color:#2b2f38;">${plan}</strong>.`)}
+    ${h1(fechaLimite ? 'No pudimos cobrar tu suscripción' : 'No pudimos procesar tu pago')}
+    ${para(
+      fechaLimite
+        ? `Hola <strong style="color:#2b2f38;font-weight:600;">${nombre}</strong>, no pudimos procesar el cobro de tu plan <strong style="color:#2b2f38;">${plan}</strong>. Vamos a reintentarlo. Si no se acredita antes del <strong style="color:#2b2f38;">${fechaLimite}</strong>, tu cuenta quedará suspendida.`
+        : `Hola <strong style="color:#2b2f38;font-weight:600;">${nombre}</strong>, no pudimos procesar el pago de tu suscripción al plan <strong style="color:#2b2f38;">${plan}</strong>.`
+    )}
     ${infoBox(`
       <p style="margin:0 0 10px;font-family:Arial,Helvetica,sans-serif;font-size:13px;font-weight:700;color:#92400e;">¿Qué podés hacer?</p>
       <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
@@ -268,7 +277,7 @@ export function emailPagoFallido(nombre: string, plan: string): string {
     `, '#fffbeb', '#d97706', '#92400e')}
     ${cta('Gestionar suscripción', 'https://app.klia.com.ar/ajustes/suscripcion')}
     ${help('¿Necesitás ayuda? <a href="mailto:hola@klia.com.ar" style="color:#2563EB;text-decoration:none;font-weight:600;">hola@klia.com.ar</a>')}
-  `, 'No pudimos procesar tu pago — Klia')
+  `, fechaLimite ? 'No pudimos cobrar tu suscripción a Klia' : 'No pudimos procesar tu pago — Klia')
 }
 
 export function emailResumenCobros(params: {
