@@ -1,15 +1,55 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createClient as createServiceClient } from '@supabase/supabase-js'
-import { PreApproval } from 'mercadopago'
-import { mpClient, getPlanInfo, type PlanKlia, type Modalidad } from '@/lib/mercadopago'
+import { MercadoPagoConfig, PreApproval } from 'mercadopago'
+import { mpClient, mpAccessToken, getPlanInfo, type PlanKlia, type Modalidad } from '@/lib/mercadopago'
+import {
+  seleccionarPreapprovalUnivoca,
+  type PreapprovalEncontrada,
+  type PreapprovalSearchResult,
+} from '@/lib/suscripcion/reconciliar-preapproval'
 import type { Database } from '@/types/database'
+
+// MP puede tardar en responder un PreApproval.create más de lo que aguanta el
+// timeout global de mpClient (5s, pensado para GET/update) — ver nota en el
+// POST de más abajo. maxDuration generoso para cubrir timeout (25s) + las
+// escrituras en Supabase que siguen.
+export const maxDuration = 30
 
 function serviceClient() {
   return createServiceClient<Database>(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
   )
+}
+
+// Se llama solo cuando PreApproval.create no tuvo respuesta de MP (timeout o
+// error de red — ver más abajo). Busca por external_reference (id del
+// profesional) para determinar si el cobro se concretó igual del lado de MP.
+// El SDK no tipa `external_reference` como filtro de /preapproval/search (ni
+// tiene un cliente dedicado, mismo caso que authorized_payments en el
+// webhook) — se usa fetch crudo.
+async function buscarPreapprovalCreadaSinRespuesta(
+  userId: string,
+  monto: number,
+): Promise<PreapprovalEncontrada | null> {
+  let data: { results?: PreapprovalSearchResult[] }
+  try {
+    const res = await fetch(
+      `https://api.mercadopago.com/preapproval/search?external_reference=${encodeURIComponent(userId)}`,
+      { headers: { Authorization: `Bearer ${mpAccessToken}` } },
+    )
+    if (!res.ok) {
+      console.error('[procesar] preapproval/search respondió', res.status, await res.text().catch(() => ''))
+      return null
+    }
+    data = await res.json()
+  } catch (err) {
+    console.error('[procesar] preapproval/search falló', err)
+    return null
+  }
+
+  return seleccionarPreapprovalUnivoca(data.results ?? [], monto)
 }
 
 export async function POST(req: NextRequest) {
@@ -45,13 +85,34 @@ export async function POST(req: NextRequest) {
 
   const preApprovalClient = new PreApproval(mpClient)
 
-  let sub
+  // Instancia propia, no la de mpClient (timeout 5s / 2 reintentos por
+  // defecto): esta llamada crea el cobro con un card_token_id de un solo uso,
+  // así que un reintento automático del SDK ante un timeout reenvía el mismo
+  // token ya consumido por el primer intento y MP responde "Card token was
+  // used" — confirmado en el restClient del SDK (retryWithExponentialBackoff
+  // solo frena si `error.status < 500`, y un timeout de node-fetch no trae
+  // `status`, así que sí reintenta). Con retries:0 el único intento se deja
+  // correr hasta 25s en vez de cortar a los 5s con reintento.
+  const preApprovalCreateClient = new PreApproval(
+    new MercadoPagoConfig({
+      accessToken: mpAccessToken,
+      // `retries` no está en el tipo `Options` que declara el paquete, pero
+      // el runtime sí lo lee y lo respeta (confirmado directo en
+      // node_modules/mercadopago/dist/utils/restClient/index.js) — se
+      // castea para no pelear con un .d.ts que quedó corto.
+      options: { timeout: 25000, retries: 0 } as ConstructorParameters<typeof MercadoPagoConfig>[0]['options'],
+    }),
+  )
+
+  let sub: PreapprovalEncontrada | undefined
+  let sinRespuestaDeMP = false
   try {
-    sub = await preApprovalClient.create({
+    sub = await preApprovalCreateClient.create({
       body: {
         reason: `${planInfo.nombre} — ${modalidad === 'mensual' ? 'Mensual' : 'Anual'}`,
         payer_email: (formData.payer as { email?: string } | undefined)?.email ?? user.email!,
         card_token_id: formData.token as string | undefined,
+        external_reference: user.id,
         auto_recurring: {
           frequency: 1,
           frequency_type: 'months',
@@ -64,10 +125,27 @@ export async function POST(req: NextRequest) {
     })
   } catch (err) {
     console.error('[procesar] PreApproval.create falló:', err)
-    return NextResponse.json(
-      { error: 'No pudimos procesar el pago. Verificá los datos de la tarjeta e intentá de nuevo.' },
-      { status: 422 },
-    )
+
+    // Si MP respondió (incluso con un error) el body viene con `status`
+    // (ver RestClient: `throw await response.json()`). Si no hay `status` es
+    // que no hubo respuesta — timeout o corte de red — y no sabemos si MP
+    // llegó a crear la suscripción del otro lado.
+    sinRespuestaDeMP = typeof (err as Record<string, unknown> | null)?.status !== 'number'
+
+    if (sinRespuestaDeMP) {
+      sub = (await buscarPreapprovalCreadaSinRespuesta(user.id, monto)) ?? undefined
+    }
+
+    if (!sub) {
+      return NextResponse.json(
+        {
+          error: sinRespuestaDeMP
+            ? 'No pudimos confirmar el pago. No vuelvas a intentar: revisá tu resumen o escribinos a hola@klia.com.ar.'
+            : 'No pudimos procesar el pago. Verificá los datos de la tarjeta e intentá de nuevo.',
+        },
+        { status: 422 },
+      )
+    }
   }
 
   if (sub.status !== 'authorized') {
