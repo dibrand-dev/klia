@@ -49,7 +49,7 @@ async function buscarPreapprovalCreadaSinRespuesta(
     return null
   }
 
-  return seleccionarPreapprovalUnivoca(data.results ?? [], monto)
+  return seleccionarPreapprovalUnivoca(data.results ?? [], monto, userId)
 }
 
 export async function POST(req: NextRequest) {
@@ -127,10 +127,17 @@ export async function POST(req: NextRequest) {
     console.error('[procesar] PreApproval.create falló:', err)
 
     // Si MP respondió (incluso con un error) el body viene con `status`
-    // (ver RestClient: `throw await response.json()`). Si no hay `status` es
-    // que no hubo respuesta — timeout o corte de red — y no sabemos si MP
-    // llegó a crear la suscripción del otro lado.
-    sinRespuestaDeMP = typeof (err as Record<string, unknown> | null)?.status !== 'number'
+    // (ver RestClient: `throw await response.json()`). Sin `status` no hubo
+    // respuesta — timeout o corte de red — y no sabemos si MP llegó a crear
+    // la suscripción del otro lado. Un `status` >= 500 sí es una respuesta,
+    // pero es un error del propio MP: tampoco sabemos si alcanzó a procesar
+    // el alta antes de fallar, así que se trata igual que "sin respuesta".
+    // Solo un 4xx (ej. "Card token was used") es un rechazo real que no
+    // necesita confirmarse buscando.
+    const statusMP = typeof (err as Record<string, unknown> | null)?.status === 'number'
+      ? ((err as Record<string, unknown>).status as number)
+      : undefined
+    sinRespuestaDeMP = statusMP === undefined || statusMP >= 500
 
     if (sinRespuestaDeMP) {
       sub = (await buscarPreapprovalCreadaSinRespuesta(user.id, monto)) ?? undefined
