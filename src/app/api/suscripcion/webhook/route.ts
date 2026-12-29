@@ -226,8 +226,19 @@ export async function POST(req: NextRequest) {
         // su paciente vía su propia cuenta de MP) — pero también puede ser
         // un cobro de suscripción que no se pudo vincular por un error real
         // (ver logs de resolverSuscripcionDePago arriba). No asumir que es
-        // ajeno sin mirar esos errores.
-        console.log('[webhook suscripcion] payment sin suscripcion KLIA resuelta (puede ser ajeno o un error de vinculacion, ver logs)', paymentId)
+        // ajeno sin mirar esos errores. Se loguean solo datos del cobro en sí
+        // (nunca tarjeta ni datos del pagador) para poder diagnosticar cuál
+        // es el caso.
+        console.log(
+          '[webhook suscripcion] payment sin suscripcion KLIA resuelta (puede ser ajeno o un error de vinculacion, ver logs)',
+          paymentId,
+          {
+            status: paymentDetail.status,
+            status_detail: paymentDetail.status_detail,
+            monto: paymentDetail.transaction_amount,
+            preapproval_id: (paymentDetail as unknown as Record<string, unknown>).preapproval_id ?? null,
+          },
+        )
         return NextResponse.json({ ok: true })
       }
 
