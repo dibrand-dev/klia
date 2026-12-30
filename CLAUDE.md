@@ -54,6 +54,7 @@ KLIA tiene dos ambientes: producción (main, Vercel + Supabase Klin) y staging (
 | Supabase | proyecto `Klin`, ref `bdokvwturcbebsjxtbpi` | proyecto `klia-staging`, ref `cxtvldzsceukuepbchkw` |
 | Vercel | proyecto `klin-app` (`prj_lY3z2V4tGdBxO4arjM92AR4cLRMq`), deploy de producción | mismo proyecto `klin-app`: cada push a `staging` genera un deployment de **Preview** (`target: null`) con su propia URL |
 
+- **Para probar en staging usar siempre https://staging.klia.com.ar**, nunca la URL propia de cada Preview.
 - Vercel team: `dibrand-devs-projects` (`team_pgFeqpGsn3Dnn0wjpHRlDW8e`). Proyectos: `klin-app` (esta app) y `klia-landing` (landing, repo aparte).
 - **Herramientas disponibles para quien trabaje en este repo (Claude en chat/Cowork/Code):** conectores MCP a **Supabase** (ambos proyectos), **Vercel** y **GitHub**. Antes de decir que algo "no se puede verificar" o de pedirle a Norberto que lo mire a mano, consultar el estado real con esos conectores (migraciones, tablas, deployments, ramas).
 - El SQL se ejecuta **por separado en cada proyecto**: primero en `klia-staging`, validar, y recién después en `Klin` (producción). Un cambio de schema aplicado solo en uno de los dos deja los entornos divergentes.
