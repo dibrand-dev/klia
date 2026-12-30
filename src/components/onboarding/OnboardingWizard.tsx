@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { ESPECIALIDADES } from '@/lib/especialidades'
+import { ERROR_TELEFONO, telefonoValido } from '@/lib/telefono'
 import './onboarding.css'
 
 const TOTAL_STEPS = 5
@@ -51,6 +52,7 @@ export default function OnboardingWizard({
   const [especialidadError, setEspecialidadError] = useState<string | null>(null)
   const [matricula, setMatricula] = useState(initialMatricula ?? '')
   const [telefono, setTelefono] = useState(initialTelefono ?? '')
+  const [telefonoError, setTelefonoError] = useState<string | null>(null)
   const [provincia, setProvincia] = useState(initialProvincia ?? '')
 
   // Código de descuento — opcional, se aplica en el momento vía la RPC
@@ -173,10 +175,15 @@ export default function OnboardingWizard({
         return
       }
       setEspecialidadError(null)
+      if (!telefonoValido(telefono)) {
+        setTelefonoError(ERROR_TELEFONO)
+        return
+      }
+      setTelefonoError(null)
       persistStep({
         especialidad,
         matricula: matricula || null,
-        telefono: telefono || null,
+        telefono: telefono.trim() || null,
       })
     }
     if (step === 3 && !isSkip) {
@@ -383,9 +390,13 @@ export default function OnboardingWizard({
                         type="tel"
                         placeholder="9 11 1234-5678"
                         value={telefono}
-                        onChange={e => setTelefono(e.target.value)}
+                        onChange={e => {
+                          setTelefono(e.target.value)
+                          setTelefonoError(null)
+                        }}
                       />
                     </div>
+                    {telefonoError && <span className="ob-field-error">{telefonoError}</span>}
                   </div>
 
                   {codigoAplicado != null ? (

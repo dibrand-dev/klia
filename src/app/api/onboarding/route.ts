@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { ERROR_TELEFONO, telefonoValido } from '@/lib/telefono'
 
 export async function PATCH(req: Request) {
   const supabase = createClient()
@@ -22,6 +23,10 @@ export async function PATCH(req: Request) {
     updates = data ?? {}
   } else {
     return NextResponse.json({ error: 'Invalid action' }, { status: 400 })
+  }
+
+  if (!telefonoValido(updates.telefono)) {
+    return NextResponse.json({ error: ERROR_TELEFONO }, { status: 400 })
   }
 
   // Fase 3 matrículas (Ajustes v3): profiles.matricula ya no se escribe
