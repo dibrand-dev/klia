@@ -10,6 +10,7 @@
     { "path": "/api/cron/inactividad-trial", "schedule": "0 13 * * *" },
     { "path": "/api/cron/vademecum-off-sync", "schedule": "0 5 1 * *" },
     { "path": "/api/cron/webinars", "schedule": "*/5 * * * *" },
-    { "path": "/api/cron/conciliar-pagos", "schedule": "0 8 * * *" }
+    { "path": "/api/cron/conciliar-pagos", "schedule": "0 8 * * *" },
+    { "path": "/api/cron/conciliar-pagos-recientes", "schedule": "*/10 * * * *" }
   ]
 }
