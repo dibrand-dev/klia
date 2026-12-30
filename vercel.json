@@ -13,6 +13,7 @@
     { "path": "/api/cron/osde-slots", "schedule": "*/30 * * * *" },
     { "path": "/api/cron/osde-outbox", "schedule": "*/5 * * * *" },
     { "path": "/api/cron/osde-noshow", "schedule": "0 1 * * *" },
-    { "path": "/api/cron/conciliar-pagos", "schedule": "0 8 * * *" }
+    { "path": "/api/cron/conciliar-pagos", "schedule": "0 8 * * *" },
+    { "path": "/api/cron/conciliar-pagos-recientes", "schedule": "*/10 * * * *" }
   ]
 }

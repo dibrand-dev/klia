@@ -26,11 +26,13 @@ export type DatosPagoSuscripcion = {
 
 // Upsert idempotente por mp_payment_id — nunca lanza (ni el webhook ni la
 // conciliación deben romperse porque pagos_suscripcion no pudo escribir).
-export async function guardarPagoSuscripcion(db: Db, pago: DatosPagoSuscripcion): Promise<void> {
+// Devuelve false si no se guardó.
+export async function guardarPagoSuscripcion(db: Db, pago: DatosPagoSuscripcion): Promise<boolean> {
   const { error } = await db.from('pagos_suscripcion').upsert(pago, { onConflict: 'mp_payment_id' })
   if (error) {
     console.error('[pagos_suscripcion] error al guardar pago', pago.mp_payment_id, error)
   }
+  return !error
 }
 
 // Fecha del próximo cobro según MP — la sigue informando después de cancelar.
@@ -80,11 +82,15 @@ export async function avanzarSuscripcionFin(db: Db, terapeutaId: string, suscrip
 // en mora; un approved puede recién sacarla) y, si quedó approved, avanzar
 // suscripcion_fin y avisar de datos de facturación faltantes (todo ya es
 // idempotente puertas adentro, así que llamar esto de nuevo para un pago ya
-// conciliado no duplica nada).
-export async function registrarPagoSuscripcion(db: Db, pago: DatosPagoSuscripcion): Promise<void> {
-  await guardarPagoSuscripcion(db, pago)
-  await evaluarMora(db, pago.suscripcion_id)
-  if (pago.estado !== 'approved') return
+// conciliado no duplica nada). Devuelve false si el pago no se guardó.
+export async function registrarPagoSuscripcion(
+  db: Db,
+  pago: DatosPagoSuscripcion,
+  opciones: { evaluarMora: boolean } = { evaluarMora: true },
+): Promise<boolean> {
+  const guardado = await guardarPagoSuscripcion(db, pago)
+  if (opciones.evaluarMora) await evaluarMora(db, pago.suscripcion_id)
+  if (pago.estado !== 'approved') return guardado
 
   await avanzarSuscripcionFin(db, pago.terapeuta_id, pago.suscripcion_id, pago.mp_preapproval_id)
 
@@ -93,4 +99,5 @@ export async function registrarPagoSuscripcion(db: Db, pago: DatosPagoSuscripcio
   } catch (err) {
     console.error('[pagos_suscripcion] error en aviso de datos de facturación', pago.terapeuta_id, err)
   }
+  return guardado
 }

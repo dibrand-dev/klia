@@ -453,6 +453,8 @@ Categories: Laboratorio, Imágenes, Documentos, Otros
 - `0 7 * * *` → /api/pagos/vencer
 - `0 12 * * *` → /api/cron/recordatorios (sends reminders for tomorrow's sessions, email + WhatsApp — moved from 09:00 UTC/06:00 ART to 12:00 UTC/09:00 ART so patients don't get a 6am notification; single Vercel cron plan slot shared by both channels)
 - `*/5 * * * *` → /api/cron/webinars (1d/30min reminders + post-event mail for webinar signups — first non-daily cron in this project; plan is Pro, confirmed the deploy accepts this frequency)
+- `0 8 * * *` → /api/cron/conciliar-pagos (concilia todos los pagos de suscripción contra MP, evalúa mora y corta accesos vencidos)
+- `*/10 * * * *` → /api/cron/conciliar-pagos-recientes (registra el primer pago de suscripciones creadas en las últimas 48 h que todavía no tienen ninguno; sin mora ni corte de accesos; sin pendientes no llama a MP)
 - Auth: accepts `x-vercel-cron: 1` header OR `Authorization: Bearer CRON_SECRET`
 
 ## Environment variables (all set in Vercel)
