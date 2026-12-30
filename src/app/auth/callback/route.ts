@@ -58,11 +58,16 @@ export async function GET(request: NextRequest) {
   }
 
   // Check if new user
-  const { data: profile } = await supabase
+  const { data: profile, error: profileError } = await supabase
     .from('profiles')
     .select('trial_fin, nombre, apellido, avatar_url, tipo_cuenta, plan, estado_cuenta')
     .eq('id', session.user.id)
-    .single()
+    .maybeSingle()
+  // Sin el perfil leído no se sabe si la cuenta ya paga o ya tuvo prueba: no se
+  // inicia ninguna, y el próximo login vuelve a intentarlo.
+  if (profileError) {
+    console.error('🔵 CALLBACK error leyendo el perfil:', session.user.id, profileError.code, profileError.message)
+  }
 
   // Cuenta del portal del paciente: nunca tiene fila en profiles, por diseño.
   // En el flujo normal de invitación no pasa por acá — eso lo maneja
@@ -81,7 +86,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(new URL('/dashboard', origin))
   }
 
-  if (debeIniciarTrial(profile)) {
+  if (!profileError && debeIniciarTrial(profile)) {
     const trialFin = new Date()
     trialFin.setDate(trialFin.getDate() + 21)
 
