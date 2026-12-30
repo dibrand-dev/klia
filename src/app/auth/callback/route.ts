@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
+import { serviceClient } from '@/lib/supabase/service'
 import { resolverBaseUrl } from '@/lib/urls'
 import { debeIniciarTrial } from '@/lib/auth/trial-inicial'
 import { NextRequest, NextResponse } from 'next/server'
@@ -89,7 +90,8 @@ export async function GET(request: NextRequest) {
     const lastName = profile?.apellido || meta.family_name || (meta.full_name ?? meta.name ?? '').split(' ').slice(1).join(' ') || ''
     const avatarUrl = profile?.avatar_url || meta.avatar_url || meta.picture || null
 
-    await supabase.from('profiles').update({
+    // Con service_role: la sesión no puede escribir los campos de la prueba.
+    const { error: trialError } = await serviceClient().from('profiles').update({
       nombre: firstName,
       apellido: lastName,
       ...(avatarUrl && { avatar_url: avatarUrl }),
@@ -98,6 +100,9 @@ export async function GET(request: NextRequest) {
       trial_inicio: new Date().toISOString(),
       trial_fin: trialFin.toISOString(),
     }).eq('id', session.user.id)
+    if (trialError) {
+      console.error('🔵 CALLBACK error iniciando la prueba:', session.user.id, trialError.code, trialError.message)
+    }
 
     fetch(`${origin}/api/emails/bienvenida`, {
       method: 'POST',

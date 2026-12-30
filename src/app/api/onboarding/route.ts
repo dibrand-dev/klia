@@ -2,6 +2,18 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { ERROR_TELEFONO, telefonoValido } from '@/lib/telefono'
 
+// Lo que manda OnboardingWizard. El cuerpo llega del navegador: nada fuera de
+// esta lista se escribe (ni plan, ni estado_cuenta, ni fechas de la cuenta).
+const CAMPOS_PERMITIDOS = [
+  'especialidad',
+  'matricula',
+  'telefono',
+  'horarios_por_dia',
+  'booking_precio_sesion',
+  'booking_moneda',
+  'onboarding_max_step_reached',
+]
+
 export async function PATCH(req: Request) {
   const supabase = createClient()
   const { data: { user } } = await supabase.auth.getUser()
@@ -13,14 +25,15 @@ export async function PATCH(req: Request) {
     data?: Record<string, unknown>
   }
 
+  const datos = Object.fromEntries(Object.entries(data ?? {}).filter(([campo]) => CAMPOS_PERMITIDOS.includes(campo)))
   let updates: Record<string, unknown> = {}
 
   if (action === 'skip') {
     updates = { onboarding_skipped: true }
   } else if (action === 'complete') {
-    updates = { onboarding_completed: true, ...(data ?? {}) }
+    updates = { onboarding_completed: true, ...datos }
   } else if (action === 'step') {
-    updates = data ?? {}
+    updates = datos
   } else {
     return NextResponse.json({ error: 'Invalid action' }, { status: 400 })
   }
