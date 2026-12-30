@@ -107,6 +107,9 @@ export async function evaluarMora(
       .eq('id', suscripcionId)
       .maybeSingle()
     if (!sub) return
+    // La mora queda como estaba al cancelar: MP puede anular después un cobro
+    // pendiente, y eso no debe cortarle el acceso a quien ya había pagado.
+    if (sub.estado === 'cancelled') return
 
     const inicioMora = await buscarInicioDeMora(db, suscripcionId)
     const enMora = inicioMora != null

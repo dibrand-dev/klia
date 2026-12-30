@@ -32,6 +32,7 @@ type Suscripcion = {
   modalidad: 'mensual' | 'anual'
   suscripcion_fin: string | null
   mp_preapproval_id: string | null
+  mora_desde: string | null
   monto: number
 } | null
 

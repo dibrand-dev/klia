@@ -6,6 +6,7 @@
 import { preApproval } from '@/lib/mercadopago'
 import { avisarDatosFacturacion } from '@/lib/facturacion/aviso'
 import { evaluarMora } from '@/lib/suscripcion/mora'
+import type { RespuestaMP } from '@/lib/suscripcion/acceso'
 import type { serviceClient } from '@/lib/supabase/service'
 
 type Db = ReturnType<typeof serviceClient>
@@ -32,6 +33,18 @@ export async function guardarPagoSuscripcion(db: Db, pago: DatosPagoSuscripcion)
   }
 }
 
+// Fecha del próximo cobro según MP — la sigue informando después de cancelar.
+export async function consultarFechaMP(preapprovalId: string | null): Promise<RespuestaMP> {
+  if (!preapprovalId) return { ok: false }
+  try {
+    const detail = await preApproval.get({ id: preapprovalId })
+    return { ok: true, fecha: detail.next_payment_date ?? null }
+  } catch (err) {
+    console.error('[suscripcion] no se pudo obtener next_payment_date', preapprovalId, err)
+    return { ok: false }
+  }
+}
+
 // Al aprobarse un pago, MP ya adelantó next_payment_date en la preapproval
 // — no viene en el Payment ni en el authorized_payment, hay que releerlo de
 // la preapproval y propagarlo. Sin esto, suscripcion_fin queda clavado en
@@ -41,9 +54,13 @@ export async function guardarPagoSuscripcion(db: Db, pago: DatosPagoSuscripcion)
 // — no tiene sentido extender la validez de algo que puede terminar
 // suspendido por el mismo cobro que falló, y evaluarMora ya la limpia en
 // cuanto un pago nuevo la saca de mora.
+//
+// profiles solo se actualiza desde la suscripción authorized: el cron pasa
+// todos los días también por las canceladas, y pisaría con una fecha vieja la
+// de la suscripción vigente o la que se haya cargado a mano desde OPS.
 export async function avanzarSuscripcionFin(db: Db, terapeutaId: string, suscripcionId: string, preapprovalId: string): Promise<void> {
   try {
-    const { data: sub } = await db.from('suscripciones').select('mora_desde').eq('id', suscripcionId).maybeSingle()
+    const { data: sub } = await db.from('suscripciones').select('mora_desde, estado').eq('id', suscripcionId).maybeSingle()
     if (sub?.mora_desde != null) return
 
     const detail = await preApproval.get({ id: preapprovalId })
@@ -51,6 +68,7 @@ export async function avanzarSuscripcionFin(db: Db, terapeutaId: string, suscrip
     if (!nextPaymentDate) return
 
     await db.from('suscripciones').update({ suscripcion_fin: nextPaymentDate, updated_at: new Date().toISOString() }).eq('id', suscripcionId)
+    if (sub?.estado !== 'authorized') return
     await db.from('profiles').update({ suscripcion_fin: nextPaymentDate }).eq('id', terapeutaId)
   } catch (err) {
     console.error('[pagos_suscripcion] error avanzando suscripcion_fin', preapprovalId, err)

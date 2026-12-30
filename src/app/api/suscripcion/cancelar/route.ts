@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { preApproval } from '@/lib/mercadopago'
-import { enviarEmail } from '@/lib/brevo'
-import { emailSuscripcionCancelada } from '@/lib/email-templates'
 import { serviceClient } from '@/lib/supabase/service'
+import { consultarFechaMP } from '@/lib/suscripcion/pagos'
+import { aplicarCancelacion, prepararCancelacion, type PlanCancelacion } from '@/lib/suscripcion/cancelacion'
 
 export async function PATCH() {
   const supabase = createClient()
@@ -12,7 +12,7 @@ export async function PATCH() {
 
   const { data: sub, error: subError } = await supabase
     .from('suscripciones')
-    .select('id, mp_preapproval_id, suscripcion_fin')
+    .select('id, mp_preapproval_id')
     .eq('terapeuta_id', user.id)
     .eq('estado', 'authorized')
     .order('created_at', { ascending: false })
@@ -30,6 +30,19 @@ export async function PATCH() {
     )
   }
 
+  const db = serviceClient()
+
+  // Antes de cancelar en MP: si falta la fecha de vencimiento hay que pedírsela.
+  let plan: PlanCancelacion | null = null
+  try {
+    plan = await prepararCancelacion(db, sub.id, consultarFechaMP)
+  } catch (err) {
+    console.error('[cancelar] no se pudo preparar la cancelación', sub.id, err)
+  }
+  if (!plan) {
+    return NextResponse.json({ error: 'No pudimos cancelar tu suscripción. Intentá de nuevo.' }, { status: 500 })
+  }
+
   try {
     await preApproval.update({
       id: sub.mp_preapproval_id,
@@ -43,36 +56,14 @@ export async function PATCH() {
     )
   }
 
-  const db = serviceClient()
-
-  await db
-    .from('suscripciones')
-    .update({ estado: 'cancelled', updated_at: new Date().toISOString() })
-    .eq('id', sub.id)
-
-  await db
-    .from('profiles')
-    .update({ estado_cuenta: 'cancelada' })
-    .eq('id', user.id)
-
-  // Email de cancelación via Brevo
-  const { data: profile } = await db
-    .from('profiles')
-    .select('nombre, email')
-    .eq('id', user.id)
-    .single()
-
-  if (profile?.email) {
-    const fechaAcceso = sub.suscripcion_fin
-      ? new Date(sub.suscripcion_fin).toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' })
-      : 'inmediatamente'
-    enviarEmail({
-      destinatario: profile.email,
-      nombreDestinatario: profile.nombre ?? profile.email,
-      asunto: 'Tu suscripción a Klia fue cancelada',
-      htmlContent: emailSuscripcionCancelada(profile.nombre ?? profile.email, fechaAcceso),
-    }).catch(() => {})
+  try {
+    const { accesoHasta } = await aplicarCancelacion(db, plan)
+    return NextResponse.json({ ok: true, acceso_hasta: accesoHasta })
+  } catch (err) {
+    console.error('[cancelar] cancelada en MP pero no se pudo actualizar la cuenta', sub.id, err)
+    return NextResponse.json(
+      { error: 'Tu suscripción se canceló en Mercado Pago, pero no pudimos actualizar tu cuenta. Escribinos a hola@klia.com.ar.' },
+      { status: 500 },
+    )
   }
-
-  return NextResponse.json({ ok: true, acceso_hasta: sub.suscripcion_fin })
 }

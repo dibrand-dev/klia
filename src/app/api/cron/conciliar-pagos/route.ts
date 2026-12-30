@@ -3,8 +3,9 @@ import { Payment } from 'mercadopago'
 import { verificarCron } from '@/lib/cron-auth'
 import { serviceClient } from '@/lib/supabase/service'
 import { mpClient, mpAccessToken } from '@/lib/mercadopago'
-import { registrarPagoSuscripcion, avanzarSuscripcionFin } from '@/lib/suscripcion/pagos'
+import { registrarPagoSuscripcion, avanzarSuscripcionFin, consultarFechaMP } from '@/lib/suscripcion/pagos'
 import { evaluarMora } from '@/lib/suscripcion/mora'
+import { cortarVencidas } from '@/lib/suscripcion/cancelacion'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -135,5 +136,14 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  return NextResponse.json({ suscripcionesProcesadas, pagosConciliados, pagosSaltados, errores })
+  // Al final, con los pagos ya conciliados y las fechas al día.
+  let accesosCortados = 0
+  try {
+    accesosCortados = await cortarVencidas(db, consultarFechaMP)
+  } catch (err) {
+    console.error('[cron/conciliar-pagos] error revisando accesos vencidos', err)
+    errores++
+  }
+
+  return NextResponse.json({ suscripcionesProcesadas, pagosConciliados, pagosSaltados, accesosCortados, errores })
 }

@@ -366,12 +366,34 @@ export function emailResumenCobros(params: {
   return baseTemplate(contenido, `Resumen de sesiones — ${params.mes}`, params.profesionalEmail ? { nombre: params.profesionalNombre, email: params.profesionalEmail } : undefined)
 }
 
-export function emailSuscripcionCancelada(nombre: string, fechaAcceso: string): string {
+export type AccesoTrasCancelar =
+  | { tipo: 'hasta'; fecha: string }
+  | { tipo: 'cortado' }
+  | { tipo: 'sin_fecha' }
+  | { tipo: 'sin_cambios' }
+
+export function emailSuscripcionCancelada(nombre: string, acceso: AccesoTrasCancelar): string {
+  let textoAcceso: string
+  switch (acceso.tipo) {
+    case 'hasta':
+      textoAcceso = `Vas a poder seguir usando Klia hasta el <strong style="color:#334155;">${acceso.fecha}</strong>. Después de esa fecha tu acceso quedará suspendido, pero todos tus datos se conservarán.`
+      break
+    case 'cortado':
+      textoAcceso = 'Tu acceso quedó suspendido, pero todos tus datos se conservarán.'
+      break
+    case 'sin_fecha':
+      textoAcceso = 'Tu acceso sigue activo hasta que termine el período que ya pagaste. Vas a ver la fecha en Ajustes → Cuenta y plan.'
+      break
+    case 'sin_cambios':
+      textoAcceso = 'Tu acceso a Klia no cambia.'
+      break
+  }
+
   return baseTemplate(`
     ${icon('👋', '#f1f5f9')}
     ${h1('Tu suscripción fue cancelada')}
     ${para(`Hola <strong style="color:#2b2f38;font-weight:600;">${nombre}</strong>, confirmamos la cancelación de tu suscripción a Klia.`)}
-    ${infoBox(`Vas a poder seguir usando Klia hasta el <strong style="color:#334155;">${fechaAcceso}</strong>. A partir de esa fecha tu acceso quedará suspendido, pero todos tus datos se conservarán.`, '#f1f5f9', '#94a3b8', '#475569')}
+    ${infoBox(textoAcceso, '#f1f5f9', '#94a3b8', '#475569')}
     ${para('Si querés reactivar tu cuenta en el futuro, podés hacerlo desde Ajustes → Suscripción.<br>Lamentamos verte partir — si querés contarnos el motivo, escribinos.')}
     ${help('<a href="mailto:hola@klia.com.ar" style="color:#2563EB;text-decoration:none;font-weight:600;">hola@klia.com.ar</a>')}
   `, 'Tu suscripción fue cancelada — Klia')
