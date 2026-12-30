@@ -3,7 +3,8 @@
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { NextRequest } from 'next/server'
-import { conciliarPagosRecientes, conciliarSuscripcion, dentroDeVentana, VENTANA_HORAS, type DetallePago } from './conciliacion'
+import { conciliarPagosRecientes, conciliarSuscripcion, dentroDeVentana, VENTANA_HORAS } from './conciliacion'
+import type { DetallePago } from './mp'
 import { ErrorReintentable, procesarAuthorizedPayment, procesarPayment, type AuthorizedPayment } from './webhook-pagos'
 import { guardarPagoSuscripcion, registrarPagoSuscripcion, type DatosPagoSuscripcion } from './pagos'
 import { avisarDatosFacturacion } from '@/lib/facturacion/aviso'
@@ -94,8 +95,8 @@ test('el aviso de datos de facturación sale una sola vez', async () => {
   assert.equal(emails, 1)
 })
 
-test('registrarPago informa si guardó, y sin mora no lee la suscripción', async () => {
-  const pago = { terapeuta_id: 't1', suscripcion_id: 's1', mp_payment_id: '99', mp_preapproval_id: 'pre1', plan: 'esencial', monto_bruto: 1, monto_neto: null, estado: 'rejected', fecha_pago: hace(1), raw: {} } satisfies DatosPagoSuscripcion
+test('registrarPago informa si guardó; un pendiente sin mora no lee la suscripción', async () => {
+  const pago = { terapeuta_id: 't1', suscripcion_id: 's1', mp_payment_id: '99', mp_preapproval_id: 'pre1', plan: 'esencial', monto_bruto: 1, monto_neto: null, estado: 'in_process', fecha_pago: hace(1), raw: {} } satisfies DatosPagoSuscripcion
   const registrar = async (fallan: string[], evaluarMora: boolean) => {
     const leidas: string[] = []
     const base = crearDbFake({ suscripciones: [sub()] }, fallan)
@@ -176,7 +177,7 @@ test('payment: un 400 al buscar no reintenta; una falla de la base sí', async (
 
 // ── Cron de 10 minutos ──────────────────────────────────────────────────────
 
-test('solo revisa suscripciones recientes, con preapproval y sin pagos, y sin mora', async () => {
+test('solo revisa suscripciones recientes, con preapproval y el primer cobro sin resolver, y sin mora', async () => {
   const t = {
     suscripciones: [
       sub({ id: 'nueva', mp_preapproval_id: 'a' }),
@@ -184,9 +185,10 @@ test('solo revisa suscripciones recientes, con preapproval y sin pagos, y sin mo
       sub({ id: 'pausada', mp_preapproval_id: 'c', estado: 'paused' }),
       sub({ id: 'vieja', mp_preapproval_id: 'd', created_at: hace(VENTANA_HORAS + 1) }),
       sub({ id: 'sin-preapproval', mp_preapproval_id: null }),
-      sub({ id: 'con-pago', mp_preapproval_id: 'e' }),
+      sub({ id: 'con-pago', mp_preapproval_id: 'e', suscripcion_inicio: hace(1) }),
+      sub({ id: 'pendiente', mp_preapproval_id: 'f' }),
     ],
-    pagos_suscripcion: [{ mp_payment_id: '1', suscripcion_id: 'con-pago' }] as Row[],
+    pagos_suscripcion: [{ mp_payment_id: '1', suscripcion_id: 'con-pago' }, { mp_payment_id: '2', suscripcion_id: 'pendiente', estado: 'in_process' }] as Row[],
   }
   const consultadas: string[] = []
   const opciones: unknown[] = []
@@ -196,10 +198,10 @@ test('solo revisa suscripciones recientes, con preapproval y sin pagos, y sin mo
     obtenerPago: async () => pagoMP,
     registrarPago: async (db, pago, o) => { opciones.push(o); return guardarPagoSuscripcion(db, pago) },
   })
-  assert.deepEqual(consultadas, ['a', 'b'])
-  assert.deepEqual(opciones, [{ evaluarMora: false }, { evaluarMora: false }])
-  assert.deepEqual(r, { pendientes: 2, pagosConciliados: 2, pagosSaltados: 0, errores: 0 })
-  assert.equal(t.pagos_suscripcion.length, 3)
+  assert.deepEqual(consultadas, ['a', 'b', 'f'])
+  assert.deepEqual(opciones, Array(3).fill({ evaluarMora: false }))
+  assert.deepEqual(r, { pendientes: 3, pagosConciliados: 3, pagosSaltados: 0, errores: 0 })
+  assert.equal(t.pagos_suscripcion.length, 5)
 })
 
 test('una suscripción que falla en MP no corta las demás', async () => {

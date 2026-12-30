@@ -8,13 +8,14 @@ import {
   type PreapprovalEncontrada,
   type PreapprovalSearchResult,
 } from '@/lib/suscripcion/reconciliar-preapproval'
+import { aplicarContratacion } from '@/lib/suscripcion/primer-cobro'
 import type { Database } from '@/types/database'
 
 // MP puede tardar en responder un PreApproval.create más de lo que aguanta el
 // timeout global de mpClient (5s, pensado para GET/update) — ver nota en el
 // POST de más abajo. maxDuration generoso para cubrir timeout (25s) + las
-// escrituras en Supabase que siguen.
-export const maxDuration = 30
+// escrituras en Supabase y el email que siguen.
+export const maxDuration = 60
 
 function serviceClient() {
   return createServiceClient<Database>(
@@ -174,7 +175,7 @@ export async function POST(req: NextRequest) {
       mp_preapproval_id: sub.id,
       estado: 'authorized',
       monto,
-      suscripcion_inicio: new Date().toISOString(),
+      // suscripcion_inicio lo carga el primer pago aprobado (primer-cobro.ts).
     })
     .select('id')
     .single()
@@ -202,14 +203,25 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  await db
-    .from('profiles')
-    .update({
-      estado_cuenta: 'activa',
-      plan: plan as 'esencial' | 'profesional' | 'premium',
-      suscripcion_inicio: new Date().toISOString(),
-    })
-    .eq('id', user.id)
+  try {
+    if (!nuevaSuscripcion) throw new Error('la suscripción no se guardó')
+    const { data: perfil, error } = await db
+      .from('profiles')
+      .select('id, nombre, email, estado_cuenta, plan, trial_fin')
+      .eq('id', user.id)
+      .single()
+    if (error) throw error
+
+    if ((await aplicarContratacion(db, perfil, { id: nuevaSuscripcion.id, plan })) === 'rechazada') {
+      return NextResponse.json(
+        { error: 'No pudimos hacer el primer cobro. Probá de nuevo con otra tarjeta.' },
+        { status: 422 },
+      )
+    }
+  } catch (err) {
+    // Ya está creada en MP: el primer pago aprobado activa la cuenta igual.
+    console.error('[procesar] suscripción creada pero no se pudo actualizar la cuenta', sub.id, err)
+  }
 
   return NextResponse.json({ ok: true, status: sub.status })
 }

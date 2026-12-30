@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { enviarEmail } from '@/lib/brevo'
 import { verificarCron } from '@/lib/cron-auth'
 import { serviceClient } from '@/lib/supabase/service'
+import { activarSiEsperaCobro } from '@/lib/suscripcion/primer-cobro'
 import {
   emailTrialDia7,
   emailTrialDia14,
@@ -96,6 +97,14 @@ export async function GET(req: NextRequest) {
     .lte('trial_fin', w1.end.toISOString())
   await sendWarnings(u1, emailTrialDia20, 'Mañana vence tu prueba — Klia', 'trial_d1')
   results.d1 = u1?.length ?? 0
+
+  // Contrataron y el primer cobro sigue en proceso: no se bloquean.
+  const { data: vencidos } = await supabase
+    .from('profiles')
+    .select('id')
+    .eq('estado_cuenta', 'trial')
+    .lt('trial_fin', new Date().toISOString())
+  for (const p of vencidos ?? []) await activarSiEsperaCobro(supabase, p.id)
 
   // Block expired trials + notify (dedup via email_bloqueada_enviado)
   const { data: bloqueados, error } = await supabase

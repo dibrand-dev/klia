@@ -244,6 +244,49 @@ export function emailPagoExitoso(
   `, '¡Pago confirmado! — Klia')
 }
 
+export function emailProcesandoPrimerCobro(nombre: string, plan: string): string {
+  return baseTemplate(`
+    ${icon('⏳', '#eff6ff')}
+    ${h1('Tu suscripción está en marcha')}
+    ${para(`Hola <strong style="color:#2b2f38;font-weight:600;">${nombre}</strong>, registramos tu suscripción al plan <strong style="color:#2b2f38;">${plan}</strong> y estamos procesando el primer cobro. Te avisamos por email apenas se confirme.`)}
+    ${cta('Ir a mi consultorio', 'https://app.klia.com.ar/dashboard')}
+    ${help('Podés gestionar tu suscripción en <a href="https://app.klia.com.ar/ajustes/suscripcion" style="color:#2563EB;text-decoration:none;font-weight:600;">Ajustes → Suscripción</a>')}
+  `, 'Estamos procesando el primer cobro — Klia')
+}
+
+export type TrasPrimerCobroFallido =
+  | { tipo: 'periodo'; fecha: string; plan: string | null }
+  | { tipo: 'trial'; fecha: string }
+  | { tipo: 'sin_cambios' }
+  | { tipo: 'bloqueada' }
+
+export function emailPrimerCobroFallido(nombre: string, plan: string, cuenta: TrasPrimerCobroFallido): string {
+  let textoCuenta: string
+  switch (cuenta.tipo) {
+    case 'periodo':
+      textoCuenta = `Conservás ${cuenta.plan ? `tu plan ${cuenta.plan}` : 'tu acceso'} hasta el <strong>${cuenta.fecha}</strong>, la fecha que ya está paga. La renovación automática quedó cancelada: para seguir usando Klia después de ese día, elegí un plan.`
+      break
+    case 'trial':
+      textoCuenta = `Tu período de prueba sigue activo hasta el <strong>${cuenta.fecha}</strong>. Para seguir después de ese día, elegí un plan.`
+      break
+    case 'sin_cambios':
+      textoCuenta = 'Tu plan actual no cambia.'
+      break
+    case 'bloqueada':
+      textoCuenta = 'Tu cuenta quedó pausada, pero todos tus datos se conservan. Para volver a usarla, elegí un plan.'
+      break
+  }
+
+  return baseTemplate(`
+    ${icon('⚠️', '#fffbeb')}
+    ${h1('No pudimos cobrar tu suscripción')}
+    ${para(`Hola <strong style="color:#2b2f38;font-weight:600;">${nombre}</strong>, el primer cobro de tu plan <strong style="color:#2b2f38;">${plan}</strong> fue rechazado, así que cancelamos esa suscripción. No vamos a volver a intentar el cobro.`)}
+    ${infoBox(textoCuenta, '#fffbeb', '#d97706', '#92400e')}
+    ${cta('Elegir un plan', 'https://app.klia.com.ar/planes')}
+    ${help('¿Necesitás ayuda? <a href="mailto:hola@klia.com.ar" style="color:#2563EB;text-decoration:none;font-weight:600;">hola@klia.com.ar</a>')}
+  `, 'No pudimos cobrar tu suscripción a Klia')
+}
+
 export function emailDatosFacturacion({ nombre }: { nombre: string }): string {
   return baseTemplate(`
     ${icon('🧾', '#eff6ff')}

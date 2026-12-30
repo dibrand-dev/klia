@@ -9,6 +9,7 @@ type EstadoSuscripcion = {
   estado: 'pending' | 'authorized' | 'paused' | 'cancelled' | null
   plan: string | null
   modalidad: 'mensual' | 'anual' | null
+  suscripcion_inicio: string | null
   suscripcion_fin: string | null
   mp_preapproval_id: string | null
   monto: number | null
@@ -40,6 +41,8 @@ export default function ResultadoSuscripcionPage() {
   }
 
   const exitoso = estado?.estado === 'authorized'
+  // Vacía hasta que se aprueba el primer cobro.
+  const cobrado = !!estado?.suscripcion_inicio
   const proximoCobro = estado?.suscripcion_fin
     ? format(parseISO(estado.suscripcion_fin), "d 'de' MMMM 'de' yyyy", { locale: es })
     : null
@@ -59,14 +62,18 @@ export default function ResultadoSuscripcionPage() {
             </div>
             <div>
               <h1 className="text-2xl font-extrabold text-primary mb-2">
-                ¡Suscripción activada!
+                {cobrado ? '¡Suscripción activada!' : 'Estamos procesando el primer cobro'}
               </h1>
               {estado?.plan && (
                 <p className="text-on-surface-variant text-sm">
-                  Tu plan <strong>{NOMBRE_PLAN[estado.plan] ?? estado.plan}</strong> está activo.
+                  {cobrado ? (
+                    <>Tu plan <strong>{NOMBRE_PLAN[estado.plan] ?? estado.plan}</strong> está activo.</>
+                  ) : (
+                    <>Registramos tu suscripción al plan <strong>{NOMBRE_PLAN[estado.plan] ?? estado.plan}</strong>. Te avisamos por email apenas se confirme.</>
+                  )}
                 </p>
               )}
-              {proximoCobro && (
+              {cobrado && proximoCobro && (
                 <p className="text-on-surface-variant text-sm mt-1">
                   Próximo cobro: <strong>{proximoCobro}</strong>
                 </p>

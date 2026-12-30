@@ -6,6 +6,7 @@ import { ARGENTINA_TZ } from '@/lib/timezone'
 
 const MS_POR_DIA = 24 * 60 * 60 * 1000
 export const DIAS_GRACIA_SIN_MP = 3
+export const PLANES_SIN_VENCIMIENTO = ['bonificado', 'gratis']
 
 // Resultado de consultar next_payment_date en Mercado Pago.
 export type RespuestaMP = { ok: true; fecha: string | null } | { ok: false }

@@ -8,6 +8,7 @@ import { getEffectiveTerapeutaIdServer } from '@/lib/auth/getEffectiveTerapeutaI
 import { obtenerDatosAgendaTurno } from '@/lib/agenda/datosAgendaTurno'
 import ChatSoporte from '@/components/soporte/ChatSoporte'
 import { cortarSiVencio } from '@/lib/suscripcion/cancelacion'
+import { activarSiEsperaCobro } from '@/lib/suscripcion/primer-cobro'
 
 const AppShell = dynamic(
   () => import('@/components/layout/AppShell'),
@@ -45,10 +46,17 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
   if (!profile) redirect('/login')
 
-  // Auto-bloquear si el trial venció
+  const db = serviceClient()
+
+  // Auto-bloquear si el trial venció, salvo que haya contratado y el primer
+  // cobro siga en proceso
   if (profile.estado_cuenta === 'trial' && profile.trial_fin && new Date(profile.trial_fin) < new Date()) {
-    await supabase.from('profiles').update({ estado_cuenta: 'bloqueada' }).eq('id', efectivo.terapeutaId)
-    redirect('/cuenta-bloqueada')
+    const planEnProceso = await activarSiEsperaCobro(db, efectivo.terapeutaId)
+    if (!planEnProceso) {
+      await supabase.from('profiles').update({ estado_cuenta: 'bloqueada' }).eq('id', efectivo.terapeutaId)
+      redirect('/cuenta-bloqueada')
+    }
+    Object.assign(profile, { estado_cuenta: 'activa', plan: planEnProceso })
   }
 
   if (profile.estado_cuenta === 'bloqueada' || profile.estado_cuenta === 'cancelada') {
@@ -58,7 +66,6 @@ export default async function DashboardLayout({ children }: { children: React.Re
   // Suscripción cancelada con el período pago ya vencido. Solo con datos
   // guardados (no consulta a Mercado Pago) y con service_role, porque una
   // asistente no puede leer la suscripción de su profesional.
-  const db = serviceClient()
   if (await cortarSiVencio(db, profile)) redirect('/cuenta-bloqueada')
 
   const showOnboarding = !efectivo.esColaborador && !profile.onboarding_completed && !profile.onboarding_skipped

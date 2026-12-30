@@ -2,10 +2,11 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createHmac } from 'crypto'
 import { preApproval } from '@/lib/mercadopago'
 import { enviarEmail } from '@/lib/brevo'
-import { emailPagoExitoso, emailPagoFallido } from '@/lib/email-templates'
+import { emailPagoFallido } from '@/lib/email-templates'
 import { serviceClient } from '@/lib/supabase/service'
 import { procesarAuthorizedPayment, procesarPayment } from '@/lib/suscripcion/webhook-pagos'
 import { aplicarCancelacion, prepararCancelacion } from '@/lib/suscripcion/cancelacion'
+import { resolverPrimerCobroFallido, restaurarCuenta } from '@/lib/suscripcion/primer-cobro'
 
 function verificarFirmaMP(req: NextRequest, dataId: string): boolean {
   const secret = process.env.MP_WEBHOOK_SECRET
@@ -58,6 +59,19 @@ async function tieneOtraSuscripcionAuthorized(
   return (data?.length ?? 0) > 0
 }
 
+// Pausada por MP después de rechazar el primer cobro: misma regla que un
+// rechazo. 'no_aplica' sigue por el camino común de una pausa.
+async function resolverPausadaSinCobro(db: ReturnType<typeof serviceClient>, preapprovalId: string) {
+  const { data: sub, error } = await db
+    .from('suscripciones')
+    .select('id')
+    .eq('mp_preapproval_id', preapprovalId)
+    .is('suscripcion_inicio', null)
+    .maybeSingle()
+  if (error) return 'reintentar'
+  return sub ? resolverPrimerCobroFallido(db, sub.id) : 'no_aplica'
+}
+
 export async function POST(req: NextRequest) {
   try {
     const rawBody = await req.text()
@@ -97,65 +111,54 @@ export async function POST(req: NextRequest) {
     const db = serviceClient()
 
     if (status === 'authorized') {
-      await db
+      // Una cancelada no vuelve a authorized en MP: si acá ya lo está, este
+      // aviso llegó tarde.
+      const { data: sub } = await db
         .from('suscripciones')
         .update({
           estado: 'authorized',
-          suscripcion_inicio: new Date().toISOString(),
           suscripcion_fin: detail.next_payment_date ?? null,
           updated_at: new Date().toISOString(),
         })
         .eq('mp_preapproval_id', preapprovalId)
+        .neq('estado', 'cancelled')
+        .select('terapeuta_id, plan, suscripcion_inicio')
+        .maybeSingle()
 
-      const { data: sub } = await db
-        .from('suscripciones')
-        .select('terapeuta_id, plan, modalidad, monto')
-        .eq('mp_preapproval_id', preapprovalId)
-        .single()
-
-      if (sub) {
+      // "authorized" no dice si se cobró. Sin ningún cobro aprobado, la cuenta
+      // la activa el primer pago (primer-cobro.ts), no este aviso.
+      if (sub?.suscripcion_inicio) {
         await db
           .from('profiles')
           .update({
             estado_cuenta: 'activa',
             plan: sub.plan as 'esencial' | 'profesional' | 'premium',
-            suscripcion_inicio: new Date().toISOString(),
             suscripcion_fin: detail.next_payment_date ?? null,
           })
           .eq('id', sub.terapeuta_id)
-
-        const profile = await obtenerProfile(db, sub.terapeuta_id)
-        if (profile?.email) {
-          const proximoCobro = detail.next_payment_date
-            ? new Date(detail.next_payment_date).toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' })
-            : 'a confirmar'
-          enviarEmail({
-            destinatario: profile.email,
-            nombreDestinatario: profile.nombre ?? profile.email,
-            asunto: '¡Pago recibido! Tu suscripción a Klia está activa',
-            htmlContent: emailPagoExitoso(
-              profile.nombre ?? profile.email,
-              sub.plan ?? 'Premium',
-              sub.modalidad ?? 'Mensual',
-              sub.monto ?? 0,
-              proximoCobro,
-            ),
-          }).catch(() => {})
-        }
       }
     } else if (status === 'paused') {
+      const sinCobro = await resolverPausadaSinCobro(db, preapprovalId)
+      if (sinCobro === 'reintentar') {
+        return NextResponse.json({ error: 'No se pudo resolver el primer cobro' }, { status: 500 })
+      }
+      if (sinCobro === 'resuelto') return NextResponse.json({ ok: true })
+
       await db
         .from('suscripciones')
         .update({ estado: 'paused', updated_at: new Date().toISOString() })
         .eq('mp_preapproval_id', preapprovalId)
+        .neq('estado', 'cancelled')
 
       const { data: sub } = await db
         .from('suscripciones')
-        .select('id, terapeuta_id, plan')
+        .select('id, terapeuta_id, plan, estado, suscripcion_inicio')
         .eq('mp_preapproval_id', preapprovalId)
         .single()
 
-      if (sub && !(await tieneOtraSuscripcionAuthorized(db, sub.terapeuta_id, sub.id))) {
+      if (sub?.estado === 'paused' && !sub.suscripcion_inicio) {
+        await restaurarCuenta(db, sub)
+      } else if (sub?.estado === 'paused' && !(await tieneOtraSuscripcionAuthorized(db, sub.terapeuta_id, sub.id))) {
         await db
           .from('profiles')
           .update({ estado_cuenta: 'bloqueada' })
@@ -179,11 +182,16 @@ export async function POST(req: NextRequest) {
         .maybeSingle()
 
       if (sub) {
-        const plan = await prepararCancelacion(db, sub.id, async () => ({
-          ok: true,
-          fecha: detail.next_payment_date ?? null,
-        }))
-        if (plan) await aplicarCancelacion(db, plan)
+        try {
+          const plan = await prepararCancelacion(db, sub.id, async () => ({
+            ok: true,
+            fecha: detail.next_payment_date ?? null,
+          }))
+          if (plan) await aplicarCancelacion(db, plan)
+        } catch (err) {
+          console.error('[webhook suscripcion] cancelación no aplicada, MP va a reintentar', preapprovalId, err)
+          return NextResponse.json({ error: 'No se pudo aplicar la cancelación' }, { status: 500 })
+        }
       }
     }
 
