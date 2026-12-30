@@ -503,8 +503,24 @@ Todo módulo que trate datos personales de pacientes o profesionales debe:
 - **Seguridad**: RLS habilitado en todas las tablas de Supabase que contengan datos personales. Ninguna tabla con datos sensibles accesible sin autenticación.
 
 ## Ultimos cambios
-_Actualizado el 2026-12-19_
+_Actualizado el 2026-12-30_
 
 ```
-d97c92c fix: sonido explicito en notificacion Pushover de nuevo registro
+6c75e06 chore: documentar la URL de staging
+0569d57 fix: no dar trial a cuentas canceladas
+d9fc0f1 fix: acceso hasta el vencimiento al cancelar
+1efac45 fix: validar la recuperación de suscripciones
+ff290e4 fix: reintento duplicado al crear la suscripción
+894c60e fix: errores del formulario de pago
+13101cc feat: rediseño de planes y checkout
+b60804b fix: texto de reintento en cuenta pausada
+2847557 fix: esperar el envío del aviso de mora
+41c72f0 fix: configuracion_global es singleton (id=1), no clave/valor
+1c944bb feat: gracia y suspensión por cobro rechazado
+9a21f19 fix: quitar pago con cuenta MP del checkout de suscripción
+9dee3b7 feat: ingresos netos en OPS
+830aaec feat: historial y cobros pendientes en facturación OPS
+eb28681 fix: fecha de pagos no aprobados en conciliación
+889438f fix: registro de pagos de suscripción y facturación en OPS
+fcfd2c8 feat: exportar listado de prestadores a Excel desde OPS
 ```
