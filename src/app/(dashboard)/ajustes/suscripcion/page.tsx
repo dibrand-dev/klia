@@ -18,7 +18,7 @@ export default async function SuscripcionPage() {
       .single(),
     supabase
       .from('suscripciones')
-      .select('estado, plan, modalidad, suscripcion_fin, mp_preapproval_id, monto')
+      .select('estado, plan, modalidad, suscripcion_fin, mp_preapproval_id, mora_desde, monto')
       .eq('terapeuta_id', user.id)
       .order('created_at', { ascending: false })
       .limit(1)

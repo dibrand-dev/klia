@@ -29,7 +29,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 
   const body = await req.json()
   const {
-    plan, estado_cuenta, trial_fin,
+    plan, estado_cuenta, trial_fin, suscripcion_fin,
     nombre, apellido, especialidad, matricula,
     telefono, pais, provincia, localidad, direccion,
     cuit, condicion_iva, razon_social,
@@ -92,6 +92,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   if (plan !== undefined) updateData.plan = plan
   if (estado_cuenta !== undefined) updateData.estado_cuenta = estado_cuenta
   if (trial_fin !== undefined) updateData.trial_fin = trial_fin
+  if (suscripcion_fin !== undefined) updateData.suscripcion_fin = suscripcion_fin
 
   const { error } = await db
     .from('profiles')

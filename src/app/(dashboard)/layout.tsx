@@ -1,20 +1,13 @@
 import { redirect } from 'next/navigation'
 import Script from 'next/script'
 import { createClient } from '@/lib/supabase/server'
-import { createClient as createServiceClient } from '@supabase/supabase-js'
+import { serviceClient } from '@/lib/supabase/service'
 import dynamic from 'next/dynamic'
 import { getModulosConfig } from '@/lib/modulos'
 import { getEffectiveTerapeutaIdServer } from '@/lib/auth/getEffectiveTerapeutaId'
 import { obtenerDatosAgendaTurno } from '@/lib/agenda/datosAgendaTurno'
 import ChatSoporte from '@/components/soporte/ChatSoporte'
-import type { Database } from '@/types/database'
-
-function serviceClient() {
-  return createServiceClient<Database>(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-  )
-}
+import { cortarSiVencio } from '@/lib/suscripcion/cancelacion'
 
 const AppShell = dynamic(
   () => import('@/components/layout/AppShell'),
@@ -62,9 +55,14 @@ export default async function DashboardLayout({ children }: { children: React.Re
     redirect('/cuenta-bloqueada')
   }
 
+  // Suscripción cancelada con el período pago ya vencido. Solo con datos
+  // guardados (no consulta a Mercado Pago) y con service_role, porque una
+  // asistente no puede leer la suscripción de su profesional.
+  const db = serviceClient()
+  if (await cortarSiVencio(db, profile)) redirect('/cuenta-bloqueada')
+
   const showOnboarding = !efectivo.esColaborador && !profile.onboarding_completed && !profile.onboarding_skipped
 
-  const db = serviceClient()
   const { sedesActivas, tiposTurno, tiposTurnoHabilitado } = await obtenerDatosAgendaTurno(db, efectivo.terapeutaId, profile.plan ?? '')
 
   return (

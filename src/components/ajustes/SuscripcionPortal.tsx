@@ -3,8 +3,8 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { format, parseISO, differenceInDays } from 'date-fns'
-import { es } from 'date-fns/locale'
+import { parseISO, differenceInDays } from 'date-fns'
+import { fechaMasLejana, formatFechaAcceso } from '@/lib/suscripcion/acceso'
 
 const NOMBRE_PLAN: Record<string, string> = {
   esencial: 'Esencial',
@@ -27,12 +27,9 @@ type Suscripcion = {
   modalidad: 'mensual' | 'anual'
   suscripcion_fin: string | null
   mp_preapproval_id: string | null
+  mora_desde: string | null
   monto: number
 } | null
-
-function formatFecha(iso: string) {
-  return format(parseISO(iso), "d 'de' MMMM 'de' yyyy", { locale: es })
-}
 
 function formatPrecio(n: number) {
   return '$' + n.toLocaleString('es-AR')
@@ -110,6 +107,7 @@ export default function SuscripcionPortal({
       setAccesoHasta(data.acceso_hasta)
       setCancelado(true)
       setConfirmando(false)
+      router.refresh()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Error al cancelar')
     } finally {
@@ -271,21 +269,27 @@ export default function SuscripcionPortal({
   }
 
   // ── Suscripción activa ───────────────────────────────────────────────────
-  const proximoCobro = suscripcion?.suscripcion_fin ? formatFecha(suscripcion.suscripcion_fin) : null
-  const fechaFinAcceso = (suscripcion?.suscripcion_fin ?? profile.suscripcion_fin)
-    ? formatFecha((suscripcion?.suscripcion_fin ?? profile.suscripcion_fin)!)
-    : null
+  const proximoCobro = suscripcion?.suscripcion_fin ? formatFechaAcceso(suscripcion.suscripcion_fin) : null
+  const finAcceso = fechaMasLejana(suscripcion?.suscripcion_fin, profile.suscripcion_fin)
+  const fechaFinAcceso = finAcceso ? formatFechaAcceso(finAcceso) : null
+  const enMora = suscripcion?.mora_desde != null
+  const yaCancelada = suscripcion?.estado === 'cancelled'
+  const hasta = accesoHasta ? formatFechaAcceso(accesoHasta) : yaCancelada ? fechaFinAcceso : null
 
-  if (cancelado) {
+  if (cancelado || yaCancelada) {
     return (
       <div className="bg-white rounded-2xl border border-outline-variant/20 shadow-sm p-6 space-y-3">
         <div className="flex items-center gap-3">
           <span className="material-symbols-outlined text-3xl text-on-surface-variant" style={{ fontVariationSettings: "'FILL' 1" }}>cancel</span>
           <div>
             <p className="font-bold text-on-surface">Suscripción cancelada</p>
-            {accesoHasta && (
+            {hasta ? (
               <p className="text-sm text-on-surface-variant">
-                Seguís teniendo acceso hasta el <strong>{formatFecha(accesoHasta)}</strong>.
+                Seguís teniendo acceso hasta el <strong>{hasta}</strong>.
+              </p>
+            ) : yaCancelada && (
+              <p className="text-sm text-on-surface-variant">
+                Seguís teniendo acceso hasta que termine el período que ya pagaste.
               </p>
             )}
           </div>
@@ -358,9 +362,13 @@ export default function SuscripcionPortal({
         {!confirmando ? (
           <>
             <p className="text-sm text-on-surface-variant">
-              Si cancelás tu suscripción, seguirás teniendo acceso a KLIA
-              {fechaFinAcceso ? <> hasta el <strong>{fechaFinAcceso}</strong></> : ''}.
-              Después de esa fecha tu cuenta quedará inactiva.
+              {enMora ? (
+                'Tu último cobro está impago: si cancelás tu suscripción, tu cuenta quedará inactiva en el momento.'
+              ) : fechaFinAcceso ? (
+                <>Si cancelás tu suscripción, seguirás teniendo acceso a Klia hasta el <strong>{fechaFinAcceso}</strong>. Después de esa fecha tu cuenta quedará inactiva.</>
+              ) : (
+                'Si cancelás tu suscripción, seguirás teniendo acceso a Klia hasta que termine el período que ya pagaste.'
+              )}
             </p>
             <button
               onClick={() => setConfirmando(true)}
@@ -373,10 +381,13 @@ export default function SuscripcionPortal({
           <div className="space-y-3">
             <p className="text-sm text-on-surface">
               ¿Confirmás que querés cancelar tu suscripción?
-              {fechaFinAcceso && (
+              {enMora ? (
+                ' Tu último cobro está impago: tu cuenta quedará inactiva en el momento.'
+              ) : fechaFinAcceso && (
                 <> Seguirás teniendo acceso hasta el <strong>{fechaFinAcceso}</strong>.
                 Después tu cuenta quedará inactiva.</>
               )}
+              {' '}No se realizan devoluciones.
             </p>
             {error && (
               <p className="text-sm text-red-600">{error}</p>

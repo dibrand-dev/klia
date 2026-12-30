@@ -3,9 +3,10 @@ import { createHmac } from 'crypto'
 import { Payment } from 'mercadopago'
 import { preApproval, mpClient, mpAccessToken } from '@/lib/mercadopago'
 import { enviarEmail } from '@/lib/brevo'
-import { emailPagoExitoso, emailPagoFallido, emailSuscripcionCancelada } from '@/lib/email-templates'
+import { emailPagoExitoso, emailPagoFallido } from '@/lib/email-templates'
 import { serviceClient } from '@/lib/supabase/service'
 import { registrarPagoSuscripcion } from '@/lib/suscripcion/pagos'
+import { aplicarCancelacion, prepararCancelacion } from '@/lib/suscripcion/cancelacion'
 
 // El SDK de mercadopago no tiene un cliente dedicado para el recurso
 // "authorized_payments" (los cobros recurrentes de una preapproval) — es el
@@ -336,40 +337,24 @@ export async function POST(req: NextRequest) {
         }
       }
     } else if (status === 'cancelled') {
-      await db
-        .from('suscripciones')
-        .update({ estado: 'cancelled', updated_at: new Date().toISOString() })
-        .eq('mp_preapproval_id', preapprovalId)
-
       const { data: sub } = await db
         .from('suscripciones')
-        .select('id, terapeuta_id, suscripcion_fin')
+        .select('id')
         .eq('mp_preapproval_id', preapprovalId)
-        .single()
+        .maybeSingle()
 
-      if (sub && !(await tieneOtraSuscripcionAuthorized(db, sub.terapeuta_id, sub.id))) {
-        await db
-          .from('profiles')
-          .update({ estado_cuenta: 'cancelada' })
-          .eq('id', sub.terapeuta_id)
-
-        const profile = await obtenerProfile(db, sub.terapeuta_id)
-        if (profile?.email) {
-          const fechaAcceso = sub.suscripcion_fin
-            ? new Date(sub.suscripcion_fin).toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' })
-            : 'inmediatamente'
-          enviarEmail({
-            destinatario: profile.email,
-            nombreDestinatario: profile.nombre ?? profile.email,
-            asunto: 'Tu suscripción a Klia fue cancelada',
-            htmlContent: emailSuscripcionCancelada(profile.nombre ?? profile.email, fechaAcceso),
-          }).catch(() => {})
-        }
+      if (sub) {
+        const plan = await prepararCancelacion(db, sub.id, async () => ({
+          ok: true,
+          fecha: detail.next_payment_date ?? null,
+        }))
+        if (plan) await aplicarCancelacion(db, plan)
       }
     }
 
     return NextResponse.json({ ok: true })
-  } catch {
+  } catch (err) {
+    console.error('[webhook suscripcion] error procesando la notificación', err)
     return NextResponse.json({ ok: true })
   }
 }

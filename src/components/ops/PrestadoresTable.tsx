@@ -7,6 +7,7 @@ import { createClient } from '@/lib/supabase/client'
 import { format, differenceInDays } from 'date-fns'
 import { es } from 'date-fns/locale'
 import { zonedDateArgentina } from '@/lib/timezone'
+import { diaCalendarioAR } from '@/lib/antropometria/resolverTurno'
 import type { ProfileWithLastSignIn } from '@/types/database'
 import SlideOver from '@/components/ui/SlideOver'
 
@@ -207,18 +208,23 @@ function SuscripcionPanel({ prestador, onClose, onSaved }: {
       setEstado(prestador.estado_cuenta)
       setPlan(prestador.plan)
       setTrialFin(prestador.trial_fin ? prestador.trial_fin.slice(0, 10) : '')
-      setSuscripcionFin(prestador.suscripcion_fin ? prestador.suscripcion_fin.slice(0, 10) : '')
+      setSuscripcionFin(prestador.suscripcion_fin ? diaCalendarioAR(prestador.suscripcion_fin) : '')
     }
   }, [prestador])
 
   async function handleGuardar() {
     if (!prestador) return
     setLoading(true)
+    // Solo se manda si se tocó, para no pisar la fecha que informó MP. Se guarda
+    // al mediodía argentino: a medianoche UTC caería el día anterior.
+    const finOriginal = prestador.suscripcion_fin ? diaCalendarioAR(prestador.suscripcion_fin) : ''
+    const cambioFin = suscripcionFin !== finOriginal
+    const suscripcionFinISO = suscripcionFin ? new Date(`${suscripcionFin}T12:00:00-03:00`).toISOString() : null
     const updates: Record<string, unknown> = {
       plan,
       estado_cuenta: estado,
       trial_fin: trialFin ? new Date(trialFin).toISOString() : null,
-      suscripcion_fin: suscripcionFin ? new Date(suscripcionFin).toISOString() : null,
+      ...(cambioFin ? { suscripcion_fin: suscripcionFinISO } : {}),
     }
     if (plan === 'bonificado') {
       updates.trial_inicio = null
@@ -236,7 +242,7 @@ function SuscripcionPanel({ prestador, onClose, onSaved }: {
         // ver comentario en EstadoBadge).
         estado_cuenta: estado as Row['estado_cuenta'],
         trial_fin: plan === 'bonificado' ? undefined : (trialFin ? new Date(trialFin).toISOString() : prestador.trial_fin ?? undefined),
-        suscripcion_fin: suscripcionFin ? new Date(suscripcionFin).toISOString() : null,
+        ...(cambioFin ? { suscripcion_fin: suscripcionFinISO } : {}),
       })
     }
     setLoading(false)
