@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabase/server'
 import { resolverBaseUrl } from '@/lib/urls'
+import { debeIniciarTrial } from '@/lib/auth/trial-inicial'
 import { NextRequest, NextResponse } from 'next/server'
 
 export const dynamic = 'force-dynamic'
@@ -79,12 +80,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(new URL('/dashboard', origin))
   }
 
-  // Cuentas bonificadas o ya activas (pagando) pueden tener trial_fin nulo
-  // (otorgadas directo desde OPS, sin pasar nunca por el trial) — nunca hay
-  // que tratarlas como "usuario nuevo" y pisarles plan/estado_cuenta a trial.
-  const esBonificadaOActiva = profile?.plan === 'bonificado' || profile?.estado_cuenta === 'activa'
-
-  if (!profile?.trial_fin && !esBonificadaOActiva) {
+  if (debeIniciarTrial(profile)) {
     const trialFin = new Date()
     trialFin.setDate(trialFin.getDate() + 21)
 
