@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { preApproval } from '@/lib/mercadopago'
 import { serviceClient } from '@/lib/supabase/service'
-import { consultarFechaMP } from '@/lib/suscripcion/pagos'
+import { consultarFechaMP } from '@/lib/suscripcion/mp'
 import { aplicarCancelacion, prepararCancelacion, type PlanCancelacion } from '@/lib/suscripcion/cancelacion'
 
 export async function PATCH() {

@@ -40,7 +40,7 @@ function crearDbFake(tablas: Record<string, Row[]>): Db {
 const dias = (n: number) => new Date(Date.now() + n * 24 * 60 * 60 * 1000).toISOString()
 
 function escenario(sub: Row = {}, perfil: Row = {}, otras: Row[] = []) {
-  const s: Row = { id: 's1', terapeuta_id: 't1', estado: 'authorized', mp_preapproval_id: 'mp1', suscripcion_fin: dias(10), mora_desde: null, created_at: '2026-02-01', ...sub }
+  const s: Row = { id: 's1', terapeuta_id: 't1', estado: 'authorized', mp_preapproval_id: 'mp1', suscripcion_inicio: dias(-20), suscripcion_fin: dias(10), mora_desde: null, created_at: '2026-02-01', ...sub }
   const p: Row = { id: 't1', nombre: 'Ana', email: 'ana@example.com', estado_cuenta: 'activa', plan: 'profesional', suscripcion_fin: null, ...perfil }
   const db = crearDbFake({ suscripciones: [s, ...otras], profiles: [p] })
   const emails: Array<{ destinatario: string; htmlContent: string }> = []

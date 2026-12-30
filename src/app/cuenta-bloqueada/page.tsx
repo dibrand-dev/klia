@@ -26,7 +26,7 @@ export default async function CuentaBloqueadaPage() {
       .eq('id', user.id)
       .single(),
     supabase.from('suscripciones')
-      .select('estado, updated_at, mp_preapproval_id')
+      .select('estado, updated_at, mp_preapproval_id, suscripcion_inicio, suscripcion_fin')
       .eq('terapeuta_id', user.id)
       .order('updated_at', { ascending: false })
       .limit(1)
@@ -43,8 +43,19 @@ export default async function CuentaBloqueadaPage() {
 
   if (profile?.estado_cuenta !== 'bloqueada' && profile?.estado_cuenta !== 'cancelada') redirect('/dashboard')
 
+  // Suscripción que nunca se cobró. Si la prueba siguió después del rechazo, lo
+  // que bloqueó la cuenta fue su vencimiento.
+  const falloPrimerCobro =
+    ultimaSuscripcion?.estado === 'cancelled' &&
+    !ultimaSuscripcion.suscripcion_inicio &&
+    !ultimaSuscripcion.suscripcion_fin
+  const pruebaPosterior =
+    falloPrimerCobro && !!profile.trial_fin && new Date(profile.trial_fin) > new Date(ultimaSuscripcion.updated_at)
+
   const motivoBloqueo = profile.estado_cuenta === 'cancelada'
     ? 'cancelada'
+    : falloPrimerCobro
+      ? pruebaPosterior ? 'trial_vencido' : 'primer_cobro'
     : (!ultimaSuscripcion?.mp_preapproval_id || !ultimaSuscripcion)
       ? 'trial_vencido'
       : 'pago_fallido'
@@ -160,8 +171,8 @@ export default async function CuentaBloqueadaPage() {
           </>
         )}
 
-        {/* ======================== SUSCRIPCIÓN CANCELADA ======================== */}
-        {motivoBloqueo === 'cancelada' && (
+        {/* ============ SUSCRIPCIÓN CANCELADA / PRIMER COBRO RECHAZADO ============ */}
+        {(motivoBloqueo === 'cancelada' || motivoBloqueo === 'primer_cobro') && (
           <>
             <div style={{ maxWidth: 640, margin: '0 auto 36px', textAlign: 'center' }}>
               <div style={{
@@ -178,14 +189,16 @@ export default async function CuentaBloqueadaPage() {
               </div>
               <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11.5, fontWeight: 600, color: '#5B6472', textTransform: 'uppercase', letterSpacing: '0.1em', marginBottom: 12 }}>
                 <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#4F46E5', display: 'inline-block' }} />
-                Suscripción cancelada
+                {motivoBloqueo === 'primer_cobro' ? 'Primer cobro rechazado' : 'Suscripción cancelada'}
               </div>
               <h1 style={{ fontSize: 36, fontWeight: 700, letterSpacing: '-0.025em', margin: '0 0 12px', lineHeight: 1.1 }}>
-                Tu suscripción fue cancelada
+                {motivoBloqueo === 'primer_cobro' ? 'No pudimos cobrar tu suscripción' : 'Tu suscripción fue cancelada'}
               </h1>
               <p style={{ fontSize: 16, color: '#5B6472', margin: 0, lineHeight: 1.6 }}>
                 {nombre && <><b style={{ color: '#1F2937', fontWeight: 600 }}>{nombre}</b>, </>}
-                podés reactivarla eligiendo un plan cuando quieras — tus datos, pacientes e historial clínico siguen guardados.
+                {motivoBloqueo === 'primer_cobro'
+                  ? 'elegí un plan para volver a intentarlo. Tus datos, pacientes e historial clínico siguen guardados.'
+                  : 'podés reactivarla eligiendo un plan cuando quieras — tus datos, pacientes e historial clínico siguen guardados.'}
               </p>
             </div>
 

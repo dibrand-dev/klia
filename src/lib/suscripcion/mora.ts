@@ -2,8 +2,8 @@
 // rechazado.
 //
 // "En mora" = existen pagos 'rejected'/'cancelled' en pagos_suscripcion
-// posteriores al último pago 'approved' de la suscripción (o desde siempre,
-// si nunca hubo uno aprobado). suscripciones.mora_desde guarda la fecha del
+// posteriores al último cobro de la suscripción. Sin ningún cobro previo no hay
+// mora ni gracia: eso lo resuelve primer-cobro.ts. suscripciones.mora_desde guarda la fecha del
 // más antiguo de esos rechazos — el reloj de gracia arranca ahí, no en el
 // rechazo más reciente. Pasados dias_gracia_pago días sin que se acredite un
 // pago nuevo, la cuenta se bloquea.
@@ -22,6 +22,7 @@
 
 import { enviarEmail } from '@/lib/brevo'
 import { emailPagoFallido } from '@/lib/email-templates'
+import { ESTADOS_COBRADOS, ESTADOS_FALLIDOS } from '@/lib/suscripcion/estados-pago'
 import type { serviceClient } from '@/lib/supabase/service'
 
 type Db = ReturnType<typeof serviceClient>
@@ -66,32 +67,30 @@ async function esLaAuthorizedMasReciente(db: Db, terapeutaId: string, suscripcio
   return data?.id === suscripcionId
 }
 
-// Primer pago rechazado/cancelado posterior al último aprobado de esta
-// suscripción — null si no hay mora.
+// Primer pago rechazado/cancelado posterior al último cobro de esta suscripción
+// — null si no hay mora, o si nunca se cobró.
 async function buscarInicioDeMora(db: Db, suscripcionId: string): Promise<string | null> {
-  const { data: ultimoAprobado } = await db
+  const { data: ultimoCobro } = await db
     .from('pagos_suscripcion')
     .select('fecha_pago')
     .eq('suscripcion_id', suscripcionId)
-    .eq('estado', 'approved')
+    .in('estado', ESTADOS_COBRADOS)
     .order('fecha_pago', { ascending: false })
     .limit(1)
     .maybeSingle()
 
-  let query = db
+  const fechaUltimoCobro = (ultimoCobro as { fecha_pago: string } | null)?.fecha_pago
+  if (!fechaUltimoCobro) return null
+
+  const { data } = await db
     .from('pagos_suscripcion')
     .select('fecha_pago')
     .eq('suscripcion_id', suscripcionId)
-    .in('estado', ['rejected', 'cancelled'])
+    .in('estado', ESTADOS_FALLIDOS)
+    .gt('fecha_pago', fechaUltimoCobro)
     .order('fecha_pago', { ascending: true })
     .limit(1)
-
-  const fechaUltimoAprobado = (ultimoAprobado as { fecha_pago: string } | null)?.fecha_pago
-  if (fechaUltimoAprobado) {
-    query = query.gt('fecha_pago', fechaUltimoAprobado)
-  }
-
-  const { data } = await query.maybeSingle()
+    .maybeSingle()
   return (data as { fecha_pago: string } | null)?.fecha_pago ?? null
 }
 

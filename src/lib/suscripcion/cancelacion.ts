@@ -3,7 +3,15 @@
 
 import { enviarEmail, REMITENTE } from '@/lib/brevo'
 import { emailSuscripcionCancelada, type AccesoTrasCancelar } from '@/lib/email-templates'
-import { decidirAcceso, formatFechaAcceso, type DecisionAcceso, type RespuestaMP } from '@/lib/suscripcion/acceso'
+import {
+  decidirAcceso,
+  formatFechaAcceso,
+  PLANES_SIN_VENCIMIENTO,
+  type DecisionAcceso,
+  type RespuestaMP,
+} from '@/lib/suscripcion/acceso'
+import type { buscarEstadosDePago } from '@/lib/suscripcion/mp'
+import { cerrarSinCobro, leerCobros, restaurarCuenta } from '@/lib/suscripcion/primer-cobro'
 import type { serviceClient } from '@/lib/supabase/service'
 
 type Db = ReturnType<typeof serviceClient>
@@ -23,8 +31,6 @@ export type PerfilAcceso = {
   plan: string | null
   suscripcion_fin: string | null
 }
-
-const PLANES_SIN_VENCIMIENTO = ['bonificado', 'gratis']
 
 type Resolucion = { decision: DecisionAcceso; finNuevo: string | null }
 
@@ -67,10 +73,12 @@ async function avisarSinFecha(suscripcionId: string, perfilId: string, enviar: E
 }
 
 export type PlanCancelacion = {
-  sub: SuscripcionAcceso
+  sub: SuscripcionAcceso & { terapeuta_id: string; plan: string | null }
   perfil: PerfilAcceso & { nombre: string | null; email: string | null }
   otraAuthorized: boolean
   resolucion: Resolucion | null // null: la cancelación no cambia el acceso
+  // Nunca se cobró: no hay período pago que respetar (ver primer-cobro.ts).
+  sinCobro: 'rechazo' | 'cancelacion' | null
 }
 
 // Separado de aplicarCancelacion porque la app tiene que obtener la fecha
@@ -79,14 +87,22 @@ export async function prepararCancelacion(
   db: Db,
   suscripcionId: string,
   consultarMP: ConsultarMP,
+  buscarEstados?: typeof buscarEstadosDePago,
 ): Promise<PlanCancelacion | null> {
   const { data: sub, error: errSub } = await db
     .from('suscripciones')
-    .select('id, terapeuta_id, mp_preapproval_id, suscripcion_fin, mora_desde')
+    .select('id, terapeuta_id, plan, estado, mp_preapproval_id, suscripcion_inicio, suscripcion_fin, mora_desde')
     .eq('id', suscripcionId)
     .maybeSingle()
   if (errSub) throw errSub
   if (!sub) return null
+
+  let sinCobro: PlanCancelacion['sinCobro'] = null
+  if (!sub.suscripcion_inicio) {
+    if (sub.estado === 'cancelled') return null // ya la cerró primer-cobro.ts
+    const cobros = await leerCobros(db, sub, buscarEstados)
+    if (!cobros.cobrada) sinCobro = cobros.fallida ? 'rechazo' : 'cancelacion'
+  }
 
   const [{ data: perfil, error: errPerfil }, { data: otras, error: errOtras }] = await Promise.all([
     db
@@ -108,22 +124,27 @@ export async function prepararCancelacion(
 
   const otraAuthorized = (otras?.length ?? 0) > 0
   let resolucion: Resolucion | null = null
-  if (!otraAuthorized && !PLANES_SIN_VENCIMIENTO.includes(perfil.plan ?? '')) {
+  if (!sinCobro && !otraAuthorized && !PLANES_SIN_VENCIMIENTO.includes(perfil.plan ?? '')) {
     if (perfil.estado_cuenta === 'activa') resolucion = await resolver(sub, perfil, consultarMP)
     // Ya no tenía acceso: cancelar no se lo devuelve.
     if (perfil.estado_cuenta === 'bloqueada') resolucion = { decision: { accion: 'cortar' }, finNuevo: null }
   }
 
-  return { sub, perfil, otraAuthorized, resolucion }
+  return { sub, perfil, otraAuthorized, resolucion, sinCobro }
 }
 
 // Idempotente: la app y el webhook de MP llegan por la misma cancelación, y
 // solo el primero que marca la fila cambia la cuenta y manda el email.
 export async function aplicarCancelacion(
   db: Db,
-  { sub, perfil, otraAuthorized, resolucion }: PlanCancelacion,
+  { sub, perfil, otraAuthorized, resolucion, sinCobro }: PlanCancelacion,
   deps: { enviarEmail: EnviarEmailFn } = { enviarEmail },
 ): Promise<{ accesoHasta: string | null }> {
+  if (sinCobro) {
+    const situacion = await cerrarSinCobro(db, sub, sinCobro, deps)
+    return { accesoHasta: situacion?.tipo === 'periodo' || situacion?.tipo === 'trial' ? situacion.hasta : null }
+  }
+
   const decision = resolucion?.decision
   const accesoHasta = decision?.accion === 'mantener' || decision?.accion === 'gracia' ? decision.hasta : null
 
@@ -190,13 +211,21 @@ export async function cortarSiVencio(
   try {
     const { data: subs, error } = await db
       .from('suscripciones')
-      .select('id, estado, mp_preapproval_id, suscripcion_fin, mora_desde')
+      .select('id, estado, mp_preapproval_id, suscripcion_inicio, suscripcion_fin, mora_desde')
       .eq('terapeuta_id', perfil.id)
       .order('created_at', { ascending: false })
     if (error) throw error
     if (!subs || subs.some((s) => s.estado === 'authorized')) return false
-    const sub = subs.find((s) => s.estado === 'cancelled')
-    if (!sub) return false
+    const canceladas = subs.filter((s) => s.estado === 'cancelled')
+    if (canceladas.length === 0) return false
+
+    // Las que nunca se cobraron no dan ningún período. Si no hay otra, la cuenta
+    // quedó activa por un cierre a medias: se termina acá.
+    const sub = canceladas.find((s) => s.suscripcion_inicio || s.suscripcion_fin)
+    if (!sub) {
+      const { situacion } = await restaurarCuenta(db, { id: canceladas[0].id, terapeuta_id: perfil.id })
+      return situacion.tipo === 'bloqueada'
+    }
 
     const { decision, finNuevo } = await resolver(sub, perfil, consultarMP)
 

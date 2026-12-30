@@ -4,7 +4,8 @@
 
 import { mpAccessToken } from '@/lib/mercadopago'
 import { registrarPagoSuscripcion, type DatosPagoSuscripcion } from '@/lib/suscripcion/pagos'
-import { dentroDeVentana, obtenerPago, type DetallePago } from '@/lib/suscripcion/conciliacion'
+import { dentroDeVentana } from '@/lib/suscripcion/conciliacion'
+import { obtenerPago, type DetallePago } from '@/lib/suscripcion/mp'
 import type { serviceClient } from '@/lib/supabase/service'
 
 type Db = ReturnType<typeof serviceClient>
@@ -85,7 +86,7 @@ const depsReales: Deps = {
 
 async function registrar(db: Db, pago: DatosPagoSuscripcion, deps: Deps) {
   if (!(await deps.registrarPago(db, pago))) {
-    throw new ErrorReintentable(`no se pudo guardar el pago ${pago.mp_payment_id}`)
+    throw new ErrorReintentable(`no se pudo registrar el pago ${pago.mp_payment_id}`)
   }
 }
 

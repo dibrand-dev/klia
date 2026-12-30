@@ -226,6 +226,14 @@ Todas las tablas de precios/descuentos tienen RLS habilitado. Patrón de policie
 - **`src/app/cuenta-bloqueada/page.tsx`** — gate de acceso: acepta `estado_cuenta === 'bloqueada'` (trial vencido / pago fallido) **y** `'cancelada'` (antes solo `'bloqueada'`, lo que generaba un loop infinito de redirects entre este archivo y `(dashboard)/layout.tsx` para cuentas canceladas — los dos archivos decidían de forma contradictoria si `'cancelada'` era válida acá). Muestra 3 mensajes distintos según `motivoBloqueo` (`trial_vencido` / `pago_fallido` / `cancelada`) — el de cancelada NO tiene tono de "período de prueba" (ya fue cliente pagando), ofrece reactivar eligiendo un plan.
 - Endpoint temporal `/api/ops/diagnostico-precio` (usado para validar cálculo de descuento institucional en producción) ya cumplió su función y fue eliminado.
 
+## Primer cobro de una suscripción — sin gracia (agregado 2026-12-30)
+
+- **Regla**: los `dias_gracia_pago` son solo para renovaciones (`mora.ts`). Si una suscripción sin ningún cobro recibe un pago `rejected`/`cancelled`, `src/lib/suscripcion/primer-cobro.ts` cancela la preapproval en MP, marca la suscripción `cancelled` y devuelve la cuenta a donde estaba: período ya pago de la suscripción anterior → `trial` vigente → `bloqueada`. No toca cuentas con otra `authorized`, `bonificado`, `gratis` ni de prueba. Los estados pendientes no son rechazo.
+- Se llama desde `registrarPagoSuscripcion()`, así que vale para el webhook y los dos crons. Si MP o la base fallan, no toca nada y devuelve `false` (el webhook responde 500 y MP reintenta; los crons también lo retoman).
+- **`suscripciones.suscripcion_inicio` queda en `null` hasta el primer pago aprobado** — es la marca atómica que aplica el plan y manda "¡Pago recibido!" una sola vez (`activarPrimerCobro()`). Nunca cargarla antes. Una `cancelled` con `suscripcion_inicio` y `suscripcion_fin` en null es una que nunca se cobró.
+- En `trial`, `bonificado` y `gratis`, `procesar` no cambia el plan (`cambiaAlContratar()`): cambia con el primer pago aprobado. El aviso `authorized` de MP no prueba que se haya cobrado.
+- Tests: `npx tsx --test src/lib/suscripcion/primer-cobro.test.ts` corre las rutas reales con base, MP y Brevo simulados.
+
 ## Plans and access control
 
 Gate real en runtime: `modulos_config` (tabla, `modulo_id` + `planes[]` + `activo`) leída por `puedeAcceder()`/`getModulosConfig()` en `src/lib/modulos.ts`. Confirmado contra la tabla real (2026-10) — **no** coincide 1:1 con lo que sugiere `plan_funcionalidades` (esa tabla solo la usa el editor de planes en OPS, es descriptivo/comercial, no se lee en ningún runtime check):
