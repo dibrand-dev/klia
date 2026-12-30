@@ -53,7 +53,13 @@ export default async function DashboardLayout({ children }: { children: React.Re
   if (profile.estado_cuenta === 'trial' && profile.trial_fin && new Date(profile.trial_fin) < new Date()) {
     const planEnProceso = await activarSiEsperaCobro(db, efectivo.terapeutaId)
     if (!planEnProceso) {
-      await supabase.from('profiles').update({ estado_cuenta: 'bloqueada' }).eq('id', efectivo.terapeutaId)
+      // Con service_role: la sesión no puede escribir estado_cuenta. Acá
+      // terapeutaId es el usuario autenticado; la cuenta del profesional de una
+      // asistente la bloquea el cron bloquear-trials.
+      if (!efectivo.esColaborador) {
+        const { error } = await db.from('profiles').update({ estado_cuenta: 'bloqueada' }).eq('id', efectivo.terapeutaId)
+        if (error) console.error('[layout] no se pudo bloquear la prueba vencida', efectivo.terapeutaId, error.code, error.message)
+      }
       redirect('/cuenta-bloqueada')
     }
     Object.assign(profile, { estado_cuenta: 'activa', plan: planEnProceso })
