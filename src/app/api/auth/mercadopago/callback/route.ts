@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient as createServiceClient } from '@supabase/supabase-js'
 import type { Database } from '@/types/database'
-import { guardarCredencialesMp } from '@/lib/mp-credenciales'
+import { COOKIE_ESTADO_MP, guardarCredencialesMp } from '@/lib/mp-credenciales'
+import { createClient } from '@/lib/supabase/server'
+import { getEffectiveTerapeutaIdServer } from '@/lib/auth/getEffectiveTerapeutaId'
 
 const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'https://app.klia.com.ar'
 
@@ -15,11 +17,21 @@ function serviceClient() {
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url)
   const code = searchParams.get('code')
-  const terapeutaId = searchParams.get('state')
+  const state = searchParams.get('state')
 
-  if (!code || !terapeutaId) {
+  // Solo se conecta la cuenta de la sesión actual, y solo si la conexión la inició
+  // este mismo navegador (el state es aleatorio y quedó en una cookie). El id del
+  // profesional nunca sale de la URL.
+  const efectivo = await getEffectiveTerapeutaIdServer(createClient())
+  const stateValido = !!state && state === req.cookies.get(COOKIE_ESTADO_MP)?.value
+
+  if (!code || !stateValido || !efectivo || efectivo.esColaborador) {
+    console.warn('[mercadopago/callback] conexión rechazada', {
+      conSesion: !!efectivo, esAsistente: !!efectivo?.esColaborador, stateValido,
+    })
     return NextResponse.redirect(`${appUrl}/ajustes?mp=error`)
   }
+  const terapeutaId = efectivo.terapeutaId
 
   try {
     // Exchange code for tokens
@@ -72,7 +84,9 @@ export async function GET(req: NextRequest) {
     } as never).eq('id', terapeutaId)
     if (perfilError) throw new Error(`No se pudo actualizar el perfil: ${perfilError.message}`)
 
-    return NextResponse.redirect(`${appUrl}/ajustes?mp=connected&t=${Date.now()}`)
+    const res = NextResponse.redirect(`${appUrl}/ajustes?mp=connected&t=${Date.now()}`)
+    res.cookies.set(COOKIE_ESTADO_MP, '', { path: '/api/auth/mercadopago', maxAge: 0 })
+    return res
   } catch (err) {
     console.error('MP OAuth callback error:', err)
     return NextResponse.redirect(`${appUrl}/ajustes?mp=error`)
