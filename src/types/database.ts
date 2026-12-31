@@ -2332,6 +2332,29 @@ export type Database = {
         }
         Relationships: []
       }
+      profesional_mp_credenciales: {
+        Row: {
+          terapeuta_id: string
+          access_token: string
+          refresh_token: string | null
+          token_expiry: string | null
+          updated_at: string
+        }
+        Insert: {
+          terapeuta_id: string
+          access_token: string
+          refresh_token?: string | null
+          token_expiry?: string | null
+          updated_at?: string
+        }
+        Update: {
+          access_token?: string
+          refresh_token?: string | null
+          token_expiry?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       google_calendar_tokens: {
         Row: {
           id: string

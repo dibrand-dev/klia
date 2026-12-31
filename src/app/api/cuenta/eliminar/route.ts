@@ -5,6 +5,7 @@ import { preApproval } from '@/lib/mercadopago'
 import type { Database } from '@/types/database'
 import { enviarEmail } from '@/lib/brevo'
 import { emailCuentaEliminada } from '@/lib/email-templates'
+import { borrarCredencialesMp } from '@/lib/mp-credenciales'
 
 function serviceClient() {
   return createServiceClient<Database>(
@@ -58,17 +59,17 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    await db.from('profiles').update({
-      mp_access_token: null,
-      mp_refresh_token: null,
-      mp_user_id: null,
-      mp_email: null,
-      mp_nombre: null,
-      mp_token_expiry: null,
-    } as never).eq('id', user.id)
+    await borrarCredencialesMp(user.id)
   } catch (err) {
     console.error('[cuenta/eliminar] No se pudo desconectar Mercado Pago:', err)
   }
+
+  const { error: mpError } = await db.from('profiles').update({
+    mp_user_id: null,
+    mp_email: null,
+    mp_nombre: null,
+  } as never).eq('id', user.id)
+  if (mpError) console.error('[cuenta/eliminar] No se pudieron borrar los datos de Mercado Pago del perfil:', mpError.message)
 
   // c) Baja lógica del profile — desactiva también el link público de
   // reservas (booking_activo, misma columna que lee /p/[slug]/page.tsx).

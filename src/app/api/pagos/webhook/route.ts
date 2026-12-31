@@ -7,6 +7,8 @@ import { crearReservaDesdePago } from '@/lib/booking/crear-reserva-desde-pago'
 import { formatFechaHoraAR } from '@/lib/tz'
 import { serviceClient } from '@/lib/supabase/service'
 import crypto from 'crypto'
+import { leerCredencialesMp } from '@/lib/mp-credenciales'
+import { COLUMNAS_PROFILE } from '@/lib/profile-columnas'
 
 // Reserva pública particular con pago exigido — paciente/turno no existen
 // todavía (reservas_pendientes_pago), se crean recién si el pago se aprueba.
@@ -21,14 +23,15 @@ async function procesarPagoDeReservaPendiente(
   const { data: reserva } = await db.from('reservas_pendientes_pago').select('*').eq('hash', hash).maybeSingle()
   if (!reserva) return NextResponse.json({ ok: true })
 
-  const { data: profToken } = await db.from('profiles').select('mp_access_token').eq('id', reserva.terapeuta_id).single()
-  if (!profToken?.mp_access_token) {
-    console.error('[webhook] Profesional sin mp_access_token (reserva pendiente):', reserva.terapeuta_id)
+  // Si la lectura falla tira error: el 500 hace que MP reintente el aviso.
+  const credencialesMp = await leerCredencialesMp(reserva.terapeuta_id)
+  if (!credencialesMp) {
+    console.error('[webhook] Profesional sin Mercado Pago conectado (reserva pendiente):', reserva.terapeuta_id)
     return NextResponse.json({ ok: true })
   }
 
   const payRes = await fetch(`https://api.mercadopago.com/v1/payments/${paymentId}`, {
-    headers: { Authorization: `Bearer ${profToken.mp_access_token}` },
+    headers: { Authorization: `Bearer ${credencialesMp.accessToken}` },
   })
   if (!payRes.ok) {
     console.error('[webhook] Could not fetch payment (reserva pendiente)', paymentId, await payRes.text())
@@ -137,14 +140,14 @@ export async function POST(req: NextRequest) {
     }
     sesion = sesionData as SesionPago
 
-    const { data: profToken } = await db.from('profiles').select('mp_access_token').eq('id', sesion.terapeuta_id).single()
-    if (!profToken?.mp_access_token) {
-      console.error('[webhook] Profesional sin mp_access_token:', sesion.terapeuta_id)
+    const credencialesMp = await leerCredencialesMp(sesion.terapeuta_id)
+    if (!credencialesMp) {
+      console.error('[webhook] Profesional sin Mercado Pago conectado:', sesion.terapeuta_id)
       return NextResponse.json({ ok: true })
     }
 
     const payRes = await fetch(`https://api.mercadopago.com/v1/payments/${paymentId}`, {
-      headers: { Authorization: `Bearer ${profToken.mp_access_token}` },
+      headers: { Authorization: `Bearer ${credencialesMp.accessToken}` },
     })
     if (!payRes.ok) {
       console.error('[webhook] Could not fetch payment (token profesional)', paymentId, await payRes.text())
@@ -201,7 +204,7 @@ export async function POST(req: NextRequest) {
 
   if (!turno) return NextResponse.json({ ok: true })
 
-  const { data: profile } = await db.from('profiles').select('*').eq('id', sesion.terapeuta_id).single()
+  const { data: profile } = await db.from('profiles').select(COLUMNAS_PROFILE).eq('id', sesion.terapeuta_id).single()
   const prof = profile as Record<string, unknown> | null
   const paciente = turno.paciente as Record<string, unknown> | null
   const { fecha, hora } = formatFechaHoraAR(turno.fecha_hora)

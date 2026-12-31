@@ -5,6 +5,8 @@ import { emailPagoSesionPendiente } from '@/lib/email-templates'
 import { formatFechaHoraAR } from '@/lib/tz'
 import { getEffectiveTerapeutaIdServer } from '@/lib/auth/getEffectiveTerapeutaId'
 import { serviceClient } from '@/lib/supabase/service'
+import { leerCredencialesMp } from '@/lib/mp-credenciales'
+import { COLUMNAS_PROFILE } from '@/lib/profile-columnas'
 
 const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'https://app.klia.com.ar'
 
@@ -36,12 +38,14 @@ export async function POST(req: NextRequest) {
   // 2. Get professional profile
   const { data: profile } = await db
     .from('profiles')
-    .select('*')
+    .select(COLUMNAS_PROFILE)
     .eq('id', efectivo.terapeutaId)
     .single()
 
   const p = profile as Record<string, unknown> | null
-  if (!p?.mp_access_token) {
+  if (!p) return NextResponse.json({ error: 'No se pudo leer el perfil' }, { status: 500 })
+  const credencialesMp = await leerCredencialesMp(efectivo.terapeutaId)
+  if (!credencialesMp) {
     return NextResponse.json({ error: 'No tenés Mercado Pago conectado' }, { status: 400 })
   }
 
@@ -66,7 +70,7 @@ export async function POST(req: NextRequest) {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${p.mp_access_token as string}`,
+      Authorization: `Bearer ${credencialesMp.accessToken}`,
     },
     body: JSON.stringify({
       items: [{

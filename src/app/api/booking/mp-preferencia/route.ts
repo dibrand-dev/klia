@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { serviceClient } from '@/lib/supabase/service'
 import { normalizarEmail, elegirPacienteExistente, buscarCandidatosDedupe, type CandidatoDedupe } from '@/lib/pacientes/duplicados'
 import { excedeLimitePacientes } from '@/lib/limite-pacientes'
+import { leerCredencialesMp } from '@/lib/mp-credenciales'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -38,11 +39,12 @@ export async function POST(req: NextRequest) {
 
   const { data: profile } = await db
     .from('profiles')
-    .select('id, nombre, apellido, booking_slug, mp_access_token, mp_public_key')
+    .select('id, nombre, apellido, booking_slug, mp_public_key')
     .eq('id', reserva.terapeuta_id)
     .single()
 
-  if (!profile?.mp_access_token || !profile.mp_public_key) {
+  const credencialesMp = await leerCredencialesMp(reserva.terapeuta_id)
+  if (!credencialesMp || !profile?.mp_public_key) {
     return NextResponse.json({ error: 'El profesional no tiene Mercado Pago conectado' }, { status: 400 })
   }
 
@@ -96,7 +98,7 @@ export async function POST(req: NextRequest) {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${profile.mp_access_token}`,
+      Authorization: `Bearer ${credencialesMp.accessToken}`,
     },
     body: JSON.stringify({
       items: [{
