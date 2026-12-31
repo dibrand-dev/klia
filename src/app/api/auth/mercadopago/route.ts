@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { getEffectiveTerapeutaIdServer } from '@/lib/auth/getEffectiveTerapeutaId'
-import { COOKIE_ESTADO_MP } from '@/lib/mp-credenciales'
+import { ESTADO_MP, guardarEstado } from '@/lib/oauth-state'
 
 const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'https://app.klia.com.ar'
 
@@ -23,12 +23,6 @@ export async function GET() {
   const res = NextResponse.redirect(
     `https://auth.mercadopago.com.ar/authorization?${params.toString()}`
   )
-  res.cookies.set(COOKIE_ESTADO_MP, state, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'lax',
-    path: '/api/auth/mercadopago',
-    maxAge: 30 * 60,
-  })
+  guardarEstado(res, ESTADO_MP, state)
   return res
 }

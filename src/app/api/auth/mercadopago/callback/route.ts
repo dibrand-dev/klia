@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient as createServiceClient } from '@supabase/supabase-js'
 import type { Database } from '@/types/database'
-import { COOKIE_ESTADO_MP, guardarCredencialesMp } from '@/lib/mp-credenciales'
+import { guardarCredencialesMp } from '@/lib/mp-credenciales'
+import { ESTADO_MP, borrarEstado, estadoValido } from '@/lib/oauth-state'
 import { createClient } from '@/lib/supabase/server'
 import { getEffectiveTerapeutaIdServer } from '@/lib/auth/getEffectiveTerapeutaId'
 
@@ -17,13 +18,12 @@ function serviceClient() {
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url)
   const code = searchParams.get('code')
-  const state = searchParams.get('state')
 
   // Solo se conecta la cuenta de la sesión actual, y solo si la conexión la inició
   // este mismo navegador (el state es aleatorio y quedó en una cookie). El id del
   // profesional nunca sale de la URL.
   const efectivo = await getEffectiveTerapeutaIdServer(createClient())
-  const stateValido = !!state && state === req.cookies.get(COOKIE_ESTADO_MP)?.value
+  const stateValido = estadoValido(req, ESTADO_MP)
 
   if (!code || !stateValido || !efectivo || efectivo.esColaborador) {
     console.warn('[mercadopago/callback] conexión rechazada', {
@@ -85,7 +85,7 @@ export async function GET(req: NextRequest) {
     if (perfilError) throw new Error(`No se pudo actualizar el perfil: ${perfilError.message}`)
 
     const res = NextResponse.redirect(`${appUrl}/ajustes?mp=connected&t=${Date.now()}`)
-    res.cookies.set(COOKIE_ESTADO_MP, '', { path: '/api/auth/mercadopago', maxAge: 0 })
+    borrarEstado(res, ESTADO_MP)
     return res
   } catch (err) {
     console.error('MP OAuth callback error:', err)

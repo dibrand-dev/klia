@@ -12,12 +12,12 @@ export const SCOPES = [
   'https://www.googleapis.com/auth/drive.file',
 ]
 
-export function getAuthUrl(terapeutaId: string): string {
+export function getAuthUrl(state: string): string {
   return oauth2Client.generateAuthUrl({
     access_type: 'offline',
     scope: SCOPES,
     prompt: 'consent',
-    state: terapeutaId,
+    state,
   })
 }
 
