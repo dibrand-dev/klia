@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient as createServiceClient } from '@supabase/supabase-js'
 import { oauth2Client } from '@/lib/google-calendar'
 import type { Database } from '@/types/database'
+import { createClient } from '@/lib/supabase/server'
+import { getEffectiveTerapeutaIdServer } from '@/lib/auth/getEffectiveTerapeutaId'
+import { ESTADO_GOOGLE, borrarEstado, estadoValido } from '@/lib/oauth-state'
 
 const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'https://app.klia.com.ar'
 
@@ -13,13 +16,21 @@ function serviceClient() {
 }
 
 export async function GET(req: NextRequest) {
-  const { searchParams } = new URL(req.url)
-  const code = searchParams.get('code')
-  const terapeutaId = searchParams.get('state')
+  const code = new URL(req.url).searchParams.get('code')
 
-  if (!code || !terapeutaId) {
+  // Antes de canjear el code: hay sesión y la conexión la inició este navegador.
+  const supabase = createClient()
+  const efectivo = await getEffectiveTerapeutaIdServer(supabase)
+  const { data: { user } } = await supabase.auth.getUser()
+  const stateValido = estadoValido(req, ESTADO_GOOGLE)
+
+  if (!code || !efectivo || !user || !stateValido) {
+    console.warn('[google/callback] conexión rechazada', { conSesion: !!efectivo, stateValido })
     return NextResponse.redirect(`${appUrl}/ajustes/integraciones?google=error`)
   }
+  // Cada cuenta conecta Google solo sobre sí misma: una asistente nunca escribe
+  // sobre la de su profesional.
+  const terapeutaId = user.id
 
   try {
     const { tokens } = await oauth2Client.getToken(code)
@@ -46,7 +57,9 @@ export async function GET(req: NextRequest) {
       return NextResponse.redirect(`${appUrl}/ajustes/integraciones?google=error`)
     }
 
-    return NextResponse.redirect(`${appUrl}/ajustes/integraciones?google=connected&t=${Date.now()}`)
+    const res = NextResponse.redirect(`${appUrl}/ajustes/integraciones?google=connected&t=${Date.now()}`)
+    borrarEstado(res, ESTADO_GOOGLE)
+    return res
   } catch {
     return NextResponse.redirect(`${appUrl}/ajustes/integraciones?google=error`)
   }

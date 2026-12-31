@@ -229,7 +229,7 @@ Todas las tablas de precios/descuentos tienen RLS habilitado. Patrón de policie
 ## Credenciales de Mercado Pago del profesional
 
 - `access_token`, `refresh_token` y `token_expiry` viven en `profesional_mp_credenciales` (RLS sin políticas, solo `service_role`). Se leen, guardan y borran únicamente con `src/lib/mp-credenciales.ts`; si la lectura falla tira error, no devuelve "no conectado". `mp_user_id`, `mp_email`, `mp_nombre` y `mp_public_key` siguen en `profiles`.
-- Al conectar, el callback toma el profesional de la sesión y exige el `state` aleatorio de la cookie; nunca un id de la URL.
+- Al conectar (MP y Google), el callback exige el `state` aleatorio de la cookie (`src/lib/oauth-state.ts`) y toma la cuenta de la sesión, nunca de la URL. Google se guarda sobre el propio usuario; una asistente no puede conectar el MP.
 - Las columnas viejas `mp_access_token`, `mp_refresh_token` y `mp_token_expiry` de `profiles` no se usan más. Por eso nunca `select('*')` sobre `profiles`: usar `COLUMNAS_PROFILE` (`src/lib/profile-columnas.ts`) y agregar ahí cada columna nueva.
 
 ## Primer cobro de una suscripción — sin gracia (agregado 2026-12-30)
