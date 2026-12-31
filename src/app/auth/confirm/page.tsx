@@ -39,9 +39,12 @@ export default function AuthConfirmPage() {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ userId: data.session.user.id }),
+          keepalive: true, // que la carga de /bienvenida no cancele el envío
         }).catch(() => {})
 
-        router.replace('/bienvenida')
+        // Carga completa y no router.replace: el píxel de Meta solo se carga al
+        // abrir la página (beforeInteractive) y en /auth/confirm no está.
+        window.location.replace('/bienvenida')
       })
       .catch(() => {
         router.replace('https://www.klia.com.ar/login?error=auth_callback_error')
