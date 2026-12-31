@@ -12,6 +12,9 @@ export interface CredencialesMp {
 
 const TABLA = 'profesional_mp_credenciales'
 
+/** Cookie con el state de OAuth del navegador que inició la conexión. */
+export const COOKIE_ESTADO_MP = 'mp_oauth_state'
+
 // Solo código y mensaje: el detalle del error puede traer la fila, con el token.
 function fallar(accion: string, terapeutaId: string, error: { code?: string; message: string }): never {
   console.error(`[mp-credenciales] error al ${accion}`, terapeutaId, error.code, error.message)
