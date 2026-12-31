@@ -1,8 +1,6 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { useRouter } from 'next/navigation'
-import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 
 export default function BienvenidaClient({
@@ -12,7 +10,6 @@ export default function BienvenidaClient({
   nombre: string
   trialFin: string
 }) {
-  const router = useRouter()
   const [seconds, setSeconds] = useState(5)
 
   useEffect(() => {
@@ -61,12 +58,13 @@ export default function BienvenidaClient({
 
   useEffect(() => {
     if (seconds <= 0) {
-      router.push('/dashboard')
+      // Carga completa: así el píxel de esta página no sigue vivo en el panel.
+      window.location.assign('/dashboard')
       return
     }
     const t = setTimeout(() => setSeconds((s) => s - 1), 1000)
     return () => clearTimeout(t)
-  }, [seconds, router])
+  }, [seconds])
 
   const fechaVencimiento = trialFin
     ? new Date(trialFin).toLocaleDateString('es-AR', {
@@ -96,13 +94,14 @@ export default function BienvenidaClient({
         </div>
 
         {/* CTA */}
-        <Link
+        {/* <a> y no <Link>, por el mismo motivo que la redirección automática */}
+        <a
           href="/dashboard"
           className="btn-primary inline-flex items-center gap-2 px-6 py-3"
         >
           Ir a mi consultorio
           <span className="material-symbols-outlined text-[18px]">arrow_forward</span>
-        </Link>
+        </a>
 
         {/* Trial date */}
         {fechaVencimiento && (
