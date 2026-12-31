@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient as createServiceClient } from '@supabase/supabase-js'
 import type { Database } from '@/types/database'
+import { guardarCredencialesMp } from '@/lib/mp-credenciales'
 
 const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'https://app.klia.com.ar'
 
@@ -57,15 +58,19 @@ export async function GET(req: NextRequest) {
     const expiry = new Date(Date.now() + tokenData.expires_in * 1000).toISOString()
 
     const db = serviceClient()
-    await db.from('profiles').update({
-      mp_access_token: tokenData.access_token,
-      mp_refresh_token: tokenData.refresh_token,
+    // Primero las credenciales: si fallan, la cuenta no queda como conectada.
+    await guardarCredencialesMp(terapeutaId, {
+      accessToken: tokenData.access_token,
+      refreshToken: tokenData.refresh_token ?? null,
+      tokenExpiry: expiry,
+    })
+    const { error: perfilError } = await db.from('profiles').update({
       mp_user_id: String(tokenData.user_id),
       mp_public_key: tokenData.public_key ?? null,
       mp_email: mpUser?.email ?? null,
       mp_nombre: mpUser ? `${mpUser.first_name} ${mpUser.last_name}`.trim() : null,
-      mp_token_expiry: expiry,
     } as never).eq('id', terapeutaId)
+    if (perfilError) throw new Error(`No se pudo actualizar el perfil: ${perfilError.message}`)
 
     return NextResponse.redirect(`${appUrl}/ajustes?mp=connected&t=${Date.now()}`)
   } catch (err) {

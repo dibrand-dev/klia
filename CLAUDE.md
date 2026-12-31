@@ -226,6 +226,11 @@ Todas las tablas de precios/descuentos tienen RLS habilitado. Patrón de policie
 - **`src/app/cuenta-bloqueada/page.tsx`** — gate de acceso: acepta `estado_cuenta === 'bloqueada'` (trial vencido / pago fallido) **y** `'cancelada'` (antes solo `'bloqueada'`, lo que generaba un loop infinito de redirects entre este archivo y `(dashboard)/layout.tsx` para cuentas canceladas — los dos archivos decidían de forma contradictoria si `'cancelada'` era válida acá). Muestra 3 mensajes distintos según `motivoBloqueo` (`trial_vencido` / `pago_fallido` / `cancelada`) — el de cancelada NO tiene tono de "período de prueba" (ya fue cliente pagando), ofrece reactivar eligiendo un plan.
 - Endpoint temporal `/api/ops/diagnostico-precio` (usado para validar cálculo de descuento institucional en producción) ya cumplió su función y fue eliminado.
 
+## Credenciales de Mercado Pago del profesional
+
+- `access_token`, `refresh_token` y `token_expiry` viven en `profesional_mp_credenciales` (RLS sin políticas, solo `service_role`). Se leen, guardan y borran únicamente con `src/lib/mp-credenciales.ts`; si la lectura falla tira error, no devuelve "no conectado". `mp_user_id`, `mp_email`, `mp_nombre` y `mp_public_key` siguen en `profiles`.
+- Las columnas viejas `mp_access_token`, `mp_refresh_token` y `mp_token_expiry` de `profiles` no se usan más. Por eso nunca `select('*')` sobre `profiles`: usar `COLUMNAS_PROFILE` (`src/lib/profile-columnas.ts`) y agregar ahí cada columna nueva.
+
 ## Primer cobro de una suscripción — sin gracia (agregado 2026-12-30)
 
 - **Regla**: los `dias_gracia_pago` son solo para renovaciones (`mora.ts`). Si una suscripción sin ningún cobro recibe un pago `rejected`/`cancelled`, `src/lib/suscripcion/primer-cobro.ts` cancela la preapproval en MP, marca la suscripción `cancelled` y devuelve la cuenta a donde estaba: período ya pago de la suscripción anterior → `trial` vigente → `bloqueada`. No toca cuentas con otra `authorized`, `bonificado`, `gratis` ni de prueba. Los estados pendientes no son rechazo.

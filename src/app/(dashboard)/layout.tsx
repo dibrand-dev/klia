@@ -9,6 +9,7 @@ import { obtenerDatosAgendaTurno } from '@/lib/agenda/datosAgendaTurno'
 import ChatSoporte from '@/components/soporte/ChatSoporte'
 import { cortarSiVencio } from '@/lib/suscripcion/cancelacion'
 import { activarSiEsperaCobro } from '@/lib/suscripcion/primer-cobro'
+import { COLUMNAS_PROFILE } from '@/lib/profile-columnas'
 
 const AppShell = dynamic(
   () => import('@/components/layout/AppShell'),
@@ -39,11 +40,12 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const efectivo = await getEffectiveTerapeutaIdServer(supabase)
   if (!efectivo) redirect('/login')
 
-  const [{ data: profile }, modulos] = await Promise.all([
-    supabase.from('profiles').select('*').eq('id', efectivo.terapeutaId).single(),
+  const [{ data: profile, error: profileError }, modulos] = await Promise.all([
+    supabase.from('profiles').select(COLUMNAS_PROFILE).eq('id', efectivo.terapeutaId).single(),
     getModulosConfig(supabase),
   ])
 
+  if (profileError) console.error('[layout] error leyendo el perfil', efectivo.terapeutaId, profileError.code, profileError.message)
   if (!profile) redirect('/login')
 
   const db = serviceClient()

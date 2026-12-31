@@ -9,6 +9,7 @@ import PrestadorEditButton from '@/components/ops/PrestadorEditButton'
 import type { EmailLog } from '@/types/database'
 import { formatearCuit } from '@/lib/facturacion/cuit'
 import { CONDICIONES_IVA } from '@/lib/facturacion/constantes'
+import { COLUMNAS_PROFILE } from '@/lib/profile-columnas'
 
 export const metadata = { title: 'Detalle prestador — Klia Ops' }
 
@@ -42,7 +43,7 @@ export default async function PrestadorDetallePage({
     { data: planes },
     { data: emailLog },
   ] = await Promise.all([
-    supabase.from('profiles').select('*').eq('id', params.id).single(),
+    supabase.from('profiles').select(COLUMNAS_PROFILE).eq('id', params.id).single(),
     supabase
       .from('turnos')
       .select('id, fecha_hora, estado, paciente_id', { count: 'exact' })

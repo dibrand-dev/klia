@@ -9,6 +9,7 @@ import { validarDniReserva, validarFechaNacimientoReserva } from '@/lib/booking/
 import { excedeLimitePacientes, parseLimitePacientesError } from '@/lib/limite-pacientes'
 import { ARGENTINA_TZ } from '@/lib/timezone'
 import { serviceClient } from '@/lib/supabase/service'
+import { leerCredencialesMp } from '@/lib/mp-credenciales'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -49,7 +50,7 @@ export async function POST(req: NextRequest) {
   // 1. Get professional
   const { data: profile } = await db
     .from('profiles')
-    .select('id, plan, nombre, apellido, especialidad, booking_duracion_sesion, booking_duracion_entrevista, booking_tiempo_entre, booking_anticipacion_minutos, booking_precio_sesion, booking_precio_entrevista, booking_sesion_visible, booking_entrevista_visible, booking_moneda, booking_activo, booking_requiere_pago, booking_requiere_dni, booking_requiere_fecha_nacimiento, mp_access_token, mp_public_key, agenda_hora_inicio, agenda_hora_fin, transferencia_banco, transferencia_alias, transferencia_titular')
+    .select('id, plan, nombre, apellido, especialidad, booking_duracion_sesion, booking_duracion_entrevista, booking_tiempo_entre, booking_anticipacion_minutos, booking_precio_sesion, booking_precio_entrevista, booking_sesion_visible, booking_entrevista_visible, booking_moneda, booking_activo, booking_requiere_pago, booking_requiere_dni, booking_requiere_fecha_nacimiento, mp_public_key, agenda_hora_inicio, agenda_hora_fin, transferencia_banco, transferencia_alias, transferencia_titular')
     .eq('booking_slug', slug)
     .single()
 
@@ -179,7 +180,7 @@ export async function POST(req: NextRequest) {
   // se aprueba (crearReservaDesdePago), nunca acá. De Morgan de la condición
   // de abajo: cualquier otro caso (sin pago exigido, sin medio de pago, u
   // obra social) sigue el camino de siempre, sin cambios.
-  const requierePagoYEsParticular = profile.booking_requiere_pago && !!precio && (!!profile.mp_access_token || tieneTransferencia) && esParticular
+  const requierePagoYEsParticular = profile.booking_requiere_pago && !!precio && esParticular && (tieneTransferencia || !!(await leerCredencialesMp(profile.id)))
 
   if (requierePagoYEsParticular) {
     const hash = shortId()

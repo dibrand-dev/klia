@@ -5,6 +5,7 @@ import AjustesClient from '@/components/ajustes/AjustesClient'
 import { getEffectiveTerapeutaIdServer } from '@/lib/auth/getEffectiveTerapeutaId'
 import { puedeUsarTiposTurno, getModulosConfig, puedeAcceder } from '@/lib/modulos'
 import type { Database } from '@/types/database'
+import { COLUMNAS_PROFILE } from '@/lib/profile-columnas'
 
 function serviceClient() {
   return createServiceClient<Database>(
@@ -28,7 +29,7 @@ export default async function AjustesPage() {
     { data: googleTokens },
     { data: matriculas },
   ] = await Promise.all([
-    supabase.from('profiles').select('*').eq('id', efectivo.terapeutaId).single(),
+    supabase.from('profiles').select(COLUMNAS_PROFILE).eq('id', efectivo.terapeutaId).single(),
     supabase.from('profesional_obras_sociales').select('*').eq('terapeuta_id', efectivo.terapeutaId).order('nombre'),
     supabase.from('suscripciones').select('estado, plan, modalidad, suscripcion_fin, mp_preapproval_id, mora_desde, monto').eq('terapeuta_id', efectivo.terapeutaId).order('created_at', { ascending: false }).limit(1).maybeSingle(),
     supabase.from('google_calendar_tokens').select('sync_enabled').eq('terapeuta_id', efectivo.terapeutaId).maybeSingle(),

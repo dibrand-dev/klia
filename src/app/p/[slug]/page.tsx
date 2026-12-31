@@ -3,6 +3,8 @@ import dynamicImport from 'next/dynamic'
 import Image from 'next/image'
 import { puedeUsarTiposTurno, puedeUsarWhatsApp } from '@/lib/modulos'
 import { matriculasParaMostrar, tieneMatriculaVerificada, type MatriculaParaMostrar } from '@/lib/matriculas-publicas'
+import { leerCredencialesMp } from '@/lib/mp-credenciales'
+import { COLUMNAS_PROFILE } from '@/lib/profile-columnas'
 
 export const dynamic = 'force-dynamic'
 
@@ -79,7 +81,7 @@ async function getProfile(slug: string): Promise<ProfileData | null> {
 
   const { data, error } = await supabase
     .from('profiles')
-    .select('*')
+    .select(COLUMNAS_PROFILE)
     .eq('booking_slug', slug)
     .eq('booking_activo', true)
     .single()
@@ -176,7 +178,7 @@ async function getProfile(slug: string): Promise<ProfileData | null> {
     booking_requiere_pago: data.booking_requiere_pago ?? true,
     booking_requiere_dni: data.booking_requiere_dni ?? false,
     booking_requiere_fecha_nacimiento: data.booking_requiere_fecha_nacimiento ?? false,
-    mp_conectado: !!(data.mp_access_token),
+    mp_conectado: !!(await leerCredencialesMp(data.id)),
     transferencia_banco: data.transferencia_banco ?? null,
     transferencia_alias: data.transferencia_alias ?? null,
     transferencia_titular: data.transferencia_titular ?? null,

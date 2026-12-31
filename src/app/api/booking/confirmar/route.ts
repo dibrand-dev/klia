@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { crearReservaDesdePago } from '@/lib/booking/crear-reserva-desde-pago'
 import { formatFechaHoraArgentina } from '@/lib/timezone'
 import { serviceClient } from '@/lib/supabase/service'
+import { leerCredencialesMp } from '@/lib/mp-credenciales'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -56,7 +57,7 @@ export async function POST(req: NextRequest) {
 
   const { data: profile } = await db
     .from('profiles')
-    .select('nombre, apellido, mp_access_token')
+    .select('nombre, apellido')
     .eq('id', reserva.terapeuta_id)
     .single()
 
@@ -64,7 +65,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Datos no encontrados' }, { status: 404 })
   }
 
-  if (!profile.mp_access_token) {
+  const credencialesMp = await leerCredencialesMp(reserva.terapeuta_id)
+  if (!credencialesMp) {
     return NextResponse.json({ error: 'Profesional sin Mercado Pago configurado' }, { status: 400 })
   }
 
@@ -81,7 +83,7 @@ export async function POST(req: NextRequest) {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${profile.mp_access_token}`,
+      Authorization: `Bearer ${credencialesMp.accessToken}`,
       'X-Idempotency-Key': hash,
     },
     body: JSON.stringify(mpPayload),
