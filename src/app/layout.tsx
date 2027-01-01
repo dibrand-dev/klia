@@ -1,7 +1,6 @@
 import type { Metadata, Viewport } from 'next'
 import { Inter, JetBrains_Mono } from 'next/font/google'
 import { AuthSessionCleaner } from '@/components/auth/AuthSessionCleaner'
-import { TrackingScripts } from '@/components/tracking/TrackingScripts'
 import './globals.css'
 
 const inter = Inter({ subsets: ['latin'], display: 'swap' })
@@ -47,7 +46,6 @@ export default function RootLayout({
         />
       </head>
       <body className={`${inter.className} ${jetbrainsMono.variable}`}>
-        <TrackingScripts />
         <AuthSessionCleaner />
         {children}
       </body>
