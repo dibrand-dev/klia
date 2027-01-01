@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { createClient } from '@/lib/supabase/client'
 
 export default function BienvenidaClient({
   nombre,
@@ -13,52 +12,8 @@ export default function BienvenidaClient({
   const [seconds, setSeconds] = useState(5)
 
   useEffect(() => {
-    function esperarFbq(timeoutMs = 2000, intervaloMs = 50): Promise<boolean> {
-      return new Promise((resolve) => {
-        const inicio = Date.now()
-        const check = () => {
-          if (typeof window !== 'undefined' && window.fbq) {
-            resolve(true)
-            return
-          }
-          if (Date.now() - inicio >= timeoutMs) {
-            resolve(false)
-            return
-          }
-          setTimeout(check, intervaloMs)
-        }
-        check()
-      })
-    }
-
-    const dispararConversion = async () => {
-      const fbqListo = await esperarFbq()
-      if (!fbqListo) {
-        // fbq nunca cargó dentro del timeout — no llamamos la RPC para no
-        // consumir el guard sin poder disparar el evento; queda disponible
-        // para reintentar en una futura visita.
-        return
-      }
-
-      const supabase = createClient()
-      const { data: esNuevo, error } = await supabase.rpc('marcar_meta_conversion_enviada')
-
-      if (error) {
-        console.error('Error marcando conversión Meta:', error)
-        return // no disparamos fbq si no pudimos confirmar el guard
-      }
-
-      if (esNuevo && typeof window !== 'undefined' && window.fbq) {
-        window.fbq('track', 'CompleteRegistration', { content_name: 'trial_signup' })
-      }
-    }
-
-    dispararConversion()
-  }, [])
-
-  useEffect(() => {
     if (seconds <= 0) {
-      // Carga completa: así el píxel de esta página no sigue vivo en el panel.
+      // Carga completa al panel.
       window.location.assign('/dashboard')
       return
     }
@@ -94,7 +49,7 @@ export default function BienvenidaClient({
         </div>
 
         {/* CTA */}
-        {/* <a> y no <Link>, por el mismo motivo que la redirección automática */}
+        {/* <a> y no <Link>: carga completa, igual que la redirección automática */}
         <a
           href="/dashboard"
           className="btn-primary inline-flex items-center gap-2 px-6 py-3"

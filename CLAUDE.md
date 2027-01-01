@@ -357,16 +357,9 @@ Dos features nuevas, ambas condicionadas a `especialidad === 'Oftalmología'` (m
 - Botones de acción por fila en Atenciones: "En espera" → "A consultorio" → "Atendido", visibles condicionalmente según el estado actual. `en_preparacion` no tiene botón dedicado todavía (queda disponible en el backend, sin trigger definido en la UI — probablemente un flag específico de Oftalmología a resolver más adelante).
 - `AtencionesClient.tsx` mantiene `turnos` en state local (`useState` inicializado desde el prop) para reflejar cambios de `estado_atencion` sin recargar la página. Stats y filtros "Pendientes"/"Atendidos" corregidos para leer `estado_atencion` en vez de `estado` donde corresponde.
 
-## Meta Pixel — CompleteRegistration en flujo de registro (agregado 2026-07)
+## Tracking de marketing — la app no lleva (actualizado 2027-01-01)
 
-- **Pixel base** (ID `1330774269119331`) cargado en `src/app/layout.tsx` vía `next/script` con `strategy="beforeInteractive"` (no `afterInteractive` — hidrataba después de que `/bienvenida` pudiera intentar leer `window.fbq`, generando una condición de carrera de ~1s donde el evento nunca disparaba). Meta tag `facebook-domain-verification` con placeholder `PENDIENTE_REEMPLAZAR` — pendiente de reemplazar con el código real de Meta Business Manager → Configuración del negocio → Dominios.
-- **El registro real ocurre en `klia-landing`** (otro repo, fuera del scope de esta sesión de `klia`), que llama a `POST /api/auth/registro` de esta app. Hay un `src/components/auth/RegisterForm.tsx` en este repo pero está **huérfano** (no lo importa nada) — no confundir con el form real.
-- **Evento disparado en `src/app/bienvenida/BienvenidaClient.tsx`** (la pantalla "¡Tu cuenta está confirmada!", único punto de entrada real: `router.replace('/bienvenida')` desde `src/app/auth/confirm/page.tsx` tras confirmar el mail) — es la señal de conversión más confiable disponible en este repo, aunque más tardía en el funnel que el submit del formulario en la landing.
-- **Guard server-side anti-duplicado**: RPC `marcar_meta_conversion_enviada()` (columna `profiles.meta_conversion_enviada`, migración `017_meta_conversion_dedup.sql`) hace un `UPDATE ... WHERE meta_conversion_enviada = false RETURNING true` atómico — race-safe, y solo devuelve `true` la primera vez. `SECURITY DEFINER` pero usa `auth.uid()` internamente (nunca recibe un id como parámetro), `GRANT EXECUTE` solo a `authenticated`.
-- **Orden de la lógica en `BienvenidaClient.tsx`**: 1) `esperarFbq()` (polling cada 50ms, timeout 2s) antes de llamar a la RPC — si `fbq` nunca aparece, no se consume el guard (`meta_conversion_enviada` queda en `false`, permite reintentar en una futura visita); 2) recién si `fbq` está listo, llama a la RPC; 3) si la RPC confirma `esNuevo`, dispara `fbq('track', 'CompleteRegistration', ...)`.
-
-- **Navegación**: el píxel (`TrackingScripts.tsx`) usa `beforeInteractive`, que solo corre al cargar la página. A `/bienvenida` se entra y se sale con carga completa (nunca `router.push`/`<Link>`): al entrar para que exista `fbq`, al salir para que no siga vivo en rutas autenticadas.
-- El píxel carga solo en `klia.com.ar` y sus subdominios (incluye `staging.klia.com.ar`). La columna en producción es `profiles.meta_cr_enviado`.
+La app (app.klia.com.ar) no lleva píxel de Meta ni Google Tag Manager: no agregarlos. La conversión se mide con el evento `Lead` en `klia-landing`. La función `marcar_meta_conversion_enviada()` y la columna `profiles.meta_cr_enviado` quedan en la base sin uso.
 
 ## Webhook de notificación Pushover en nuevo registro (agregado 2026-07)
 
