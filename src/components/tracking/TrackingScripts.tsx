@@ -3,9 +3,11 @@
 import { usePathname } from 'next/navigation'
 import Script from 'next/script'
 
-// Allowlist: Pixel/GTM cargan SOLO en estas rutas (adquisición/conversión). Todo lo
+// Allowlist: Pixel/GTM cargan SOLO en estas rutas (conversión de profesionales). Todo lo
 // autenticado (pacientes, agenda, atenciones, cobros, ajustes, informes, /ops, /vendedor,
 // /portal, etc.) queda afuera por default — no hace falta listarlo.
+//
+// Las páginas de pacientes (/p/... y /pagar/...) no van: nunca agregarlas acá.
 //
 // '/' y '/registro' son redirects server-side a la landing (klia-landing, otro repo): nunca
 // pintan <body> en el navegador, así que no hay nada que trackear acá aunque se incluyeran.
@@ -14,16 +16,10 @@ import Script from 'next/script'
 // adquisición — no se encontró necesidad de atribución para ninguna de las tres, quedan afuera.
 const RUTAS_PERMITIDAS = [
   '/bienvenida', // dispara fbq('track', 'CompleteRegistration') en BienvenidaClient.tsx
-  '/p', // booking público (/p/[slug]) — excepto antropometría/plan, ver RUTAS_EXCLUIDAS
-  '/pagar', // pago de sesión particular (link enviado al paciente)
 ]
 
-// Dentro de /p: antropometría y plan llevan datos de salud/plan del paciente en la
-// URL/contenido — nunca tracking, aunque /p esté en la allowlist de arriba.
-const RUTAS_EXCLUIDAS = ['/p/antropometria', '/p/plan']
-
 /** Coincidencia por segmento completo: pathname === ruta, o ruta es un segmento padre
- * completo de pathname. Nunca por prefijo suelto (p. ej. '/p' no matchea '/pagar'). */
+ * completo de pathname. Nunca por prefijo suelto. */
 function coincideSegmento(pathname: string, ruta: string): boolean {
   return pathname === ruta || pathname.startsWith(`${ruta}/`)
 }
@@ -31,7 +27,6 @@ function coincideSegmento(pathname: string, ruta: string): boolean {
 export function TrackingScripts() {
   const pathname = usePathname()
   if (!pathname) return null
-  if (RUTAS_EXCLUIDAS.some((r) => coincideSegmento(pathname, r))) return null
   if (!RUTAS_PERMITIDAS.some((r) => coincideSegmento(pathname, r))) return null
 
   return (
