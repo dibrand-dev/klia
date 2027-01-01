@@ -522,12 +522,12 @@ Todo módulo que trate datos personales de pacientes o profesionales debe:
 - **Seguridad**: RLS habilitado en todas las tablas de Supabase que contengan datos personales. Ninguna tabla con datos sensibles accesible sin autenticación.
 
 ## Ultimos cambios
-_Actualizado el 2026-12-31_
+_Actualizado el 2027-01-01_
 
 ```
-5e5964e fix: no iniciar la prueba si falla la lectura del perfil
-56e2a20 fix: escribir los campos de cuenta solo con service_role
-bf0c5c8 fix: validar el teléfono del profesional
-5bd4711 fix: sin gracia cuando falla el primer cobro
-a495bae fix: registrar los pagos de suscripción en minutos
+28ec9fc fix: salir de /bienvenida con carga completa para que el píxel no siga en el panel
+3eeff89 fix: registrar CompleteRegistration al confirmar la cuenta por mail
+4c84e10 fix: exigir sesión y state propio al conectar Google
+e41f079 fix: exigir sesión y state propio al conectar Mercado Pago
+3964a17 fix: mover credenciales de Mercado Pago a tabla solo servidor
 ```
