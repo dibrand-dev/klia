@@ -283,6 +283,19 @@ export default function AgendaSemanal({
     }
   }, [terapeutaId, esColaborador, mapaNombres])
 
+  // router.refresh() entrega props nuevas pero no reinicia los useState: se
+  // vuelve a consultar el período visible. No se copian las props al estado
+  // porque el servidor solo trae la semana actual.
+  const turnosInicialesRef = useRef(turnosIniciales)
+  useEffect(() => {
+    if (turnosInicialesRef.current === turnosIniciales) return
+    turnosInicialesRef.current = turnosIniciales
+    if (vista === 'mes') fetchMes(mesActual)
+    else fetchSemana(vista === 'dia' ? diaActual : semanaActual)
+  // Solo cuando llegan props nuevas, no al navegar (eso ya consulta aparte).
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [turnosIniciales])
+
   function navegarSemana(dir: 1 | -1) {
     const nueva = dir === 1 ? addWeeks(semanaActual, 1) : subWeeks(semanaActual, 1)
     setSemanaActual(nueva)
