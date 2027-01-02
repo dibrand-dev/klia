@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { format, addMonths } from 'date-fns'
 import { es } from 'date-fns/locale'
@@ -152,6 +152,9 @@ export default function NuevoTurnoPageForm({
   useEffect(() => { setFechaFin(format(addMonths(new Date(), 12), 'yyyy-MM-dd')) }, [])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // El turno ya se guardó pero falló el link de pago: no se puede volver a enviar.
+  const [pagoFallido, setPagoFallido] = useState(false)
+  const errorRef = useRef<HTMLDivElement>(null)
   const [conflictos, setConflictos] = useState<ConflictoDetallado[]>([])
   const [fechasValidas, setFechasValidas] = useState<Date[]>([])
   const [mostrandoConflictos, setMostrandoConflictos] = useState(false)
@@ -367,6 +370,28 @@ export default function NuevoTurnoPageForm({
     await crearEntrevista(false)
   }
 
+  // La caja de error está arriba y el botón que se apretó, abajo.
+  useEffect(() => {
+    if (pagoFallido) errorRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [pagoFallido])
+
+  function avisarPagoFallido(detalle?: string) {
+    const mensaje = 'El turno se creó, pero no se pudo generar el link de pago.'
+    setError(detalle ? `${mensaje} ${detalle}` : mensaje)
+    setPagoFallido(true)
+    setLoading(false)
+    router.refresh()
+  }
+
+  function cerrarTrasPagoFallido() {
+    if (onClose) {
+      onClose()
+      return
+    }
+    router.push('/agenda')
+    router.refresh()
+  }
+
   async function crearTurno(esSobreturno: boolean) {
     setLoading(true)
     const supabase = createClient()
@@ -411,14 +436,12 @@ export default function NuevoTurnoPageForm({
             body: JSON.stringify({ turno_id: data.id }),
           })
           if (!pagoRes.ok) {
-            const err = await pagoRes.json() as { error?: string }
-            setError(err.error ?? 'No se pudo generar el link de pago')
-            setLoading(false)
+            const err = await pagoRes.json().catch(() => ({})) as { error?: string }
+            avisarPagoFallido(err.error)
             return
           }
         } catch {
-          setError('Error al generar el link de pago')
-          setLoading(false)
+          avisarPagoFallido()
           return
         }
       }
@@ -434,6 +457,7 @@ export default function NuevoTurnoPageForm({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
+    if (pagoFallido) return
     if (!form.paciente_id) { setError('Seleccioná un paciente'); return }
     if (!form.fecha || !form.hora || isNaN(new Date(`${form.fecha}T${form.hora}:00`).getTime())) {
       setError('Ingresá una fecha y hora válidas.')
@@ -666,7 +690,7 @@ export default function NuevoTurnoPageForm({
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       {error && (
-        <div className="bg-red-50 border border-red-200 text-red-700 px-3 py-2 rounded-lg text-sm">
+        <div ref={errorRef} className="bg-red-50 border border-red-200 text-red-700 px-3 py-2 rounded-lg text-sm">
           {error}
         </div>
       )}
@@ -1025,16 +1049,24 @@ export default function NuevoTurnoPageForm({
 
           <div style={{ borderTop: '1px solid var(--border)', padding: '12px 0 0', display: 'flex', alignItems: 'center', gap: 10 }}>
             <span style={{ flex: 1 }} />
-            <button
-              type="button"
-              onClick={() => onClose ? onClose() : router.back()}
-              className="btn"
-            >
-              Cancelar
-            </button>
-            <button type="submit" disabled={loading || (pagoPrevio && !form.monto)} className={cn('btn primary', (loading || (pagoPrevio && !form.monto)) && 'opacity-70')}>
-              {loading ? (pagoPrevio ? 'Enviando link...' : 'Verificando...') : esFijo ? 'Guardar turnos' : 'Agendar turno'}
-            </button>
+            {pagoFallido ? (
+              <button type="button" onClick={cerrarTrasPagoFallido} className="btn">
+                Cerrar
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onClose ? onClose() : router.back()}
+                  className="btn"
+                >
+                  Cancelar
+                </button>
+                <button type="submit" disabled={loading || (pagoPrevio && !form.monto)} className={cn('btn primary', (loading || (pagoPrevio && !form.monto)) && 'opacity-70')}>
+                  {loading ? (pagoPrevio ? 'Enviando link...' : 'Verificando...') : esFijo ? 'Guardar turnos' : 'Agendar turno'}
+                </button>
+              </>
+            )}
           </div>
         </>
       )}

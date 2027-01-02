@@ -102,12 +102,15 @@ export default function AgendaSemanal({
   const [entrevistas, setEntrevistas] = useState<Entrevista[]>(entrevistasIniciales)
   const [nuevoFecha, setNuevoFecha] = useState<Date>(new Date())
   const [nuevoOpen, setNuevoOpen] = useState(false)
+  // Cambia en cada apertura para que el formulario arranque limpio, aunque la fecha se repita.
+  const [aperturasNuevo, setAperturasNuevo] = useState(0)
   const [turnoSeleccionado, setTurnoSeleccionado] = useState<Turno | null>(null)
   const [entrevistaSeleccionada, setEntrevistaSeleccionada] = useState<Entrevista | null>(null)
   const [feriados, setFeriados] = useState<{ dia: number; mes: number; motivo: string }[]>([])
   function abrirNuevoTurno(fecha: Date) {
     setNuevoFecha(fecha)
     setNuevoOpen(true)
+    setAperturasNuevo((n) => n + 1)
   }
 
   // ── Sedes (agenda multi-sede) ──────────────────────────────────────────
@@ -731,7 +734,7 @@ export default function AgendaSemanal({
       >
         <Suspense fallback={null}>
           <NuevoTurnoPageForm
-            key={nuevoFecha.toISOString()}
+            key={aperturasNuevo}
             pacientes={pacientes}
             terapeutaId={terapeutaId}
             fechaInicial={nuevoFecha}
