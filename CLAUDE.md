@@ -515,12 +515,10 @@ Todo módulo que trate datos personales de pacientes o profesionales debe:
 - **Seguridad**: RLS habilitado en todas las tablas de Supabase que contengan datos personales. Ninguna tabla con datos sensibles accesible sin autenticación.
 
 ## Ultimos cambios
-_Actualizado el 2027-01-01_
+_Actualizado el 2027-01-02_
 
 ```
-28ec9fc fix: salir de /bienvenida con carga completa para que el píxel no siga en el panel
-3eeff89 fix: registrar CompleteRegistration al confirmar la cuenta por mail
-4c84e10 fix: exigir sesión y state propio al conectar Google
-e41f079 fix: exigir sesión y state propio al conectar Mercado Pago
-3964a17 fix: mover credenciales de Mercado Pago a tabla solo servidor
+cd75208 chore: quitar el píxel de Meta y Google Tag Manager de la app
+a87454d fix: no cargar píxel ni GTM en las páginas de pacientes
+518c926 docs: CLAUDE.md - commits del dia 2027-01-01
 ```
