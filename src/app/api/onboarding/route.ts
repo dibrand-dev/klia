@@ -1,5 +1,18 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { ERROR_TELEFONO, telefonoValido } from '@/lib/telefono'
+
+// Lo que manda OnboardingWizard. El cuerpo llega del navegador: nada fuera de
+// esta lista se escribe (ni plan, ni estado_cuenta, ni fechas de la cuenta).
+const CAMPOS_PERMITIDOS = [
+  'especialidad',
+  'matricula',
+  'telefono',
+  'horarios_por_dia',
+  'booking_precio_sesion',
+  'booking_moneda',
+  'onboarding_max_step_reached',
+]
 
 // Lo que manda OnboardingWizard. El cuerpo llega del navegador: nada fuera de
 // esta lista se escribe (ni plan, ni estado_cuenta, ni fechas de la cuenta).
@@ -35,6 +48,10 @@ export async function PATCH(req: Request) {
     updates = datos
   } else {
     return NextResponse.json({ error: 'Invalid action' }, { status: 400 })
+  }
+
+  if (!telefonoValido(updates.telefono)) {
+    return NextResponse.json({ error: ERROR_TELEFONO }, { status: 400 })
   }
 
   // Fase 3 matrículas (Ajustes v3): profiles.matricula ya no se escribe

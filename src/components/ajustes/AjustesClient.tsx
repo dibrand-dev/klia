@@ -21,6 +21,7 @@ import { construirLinkReservaPublica } from '@/lib/urls'
 import { ESPECIALIDADES } from '@/lib/especialidades'
 import { PAISES, PAISES_PROVINCIAS } from '@/lib/geografica'
 import { normalizarCuit, validarCuit, formatearCuit } from '@/lib/facturacion/cuit'
+import { ERROR_TELEFONO, telefonoValido } from '@/lib/telefono'
 import { CONDICIONES_IVA } from '@/lib/facturacion/constantes'
 import type { Profile, ProfesionalObraSocial, TipoTurno, Database } from '@/types/database'
 import type { TipoTurnoConSedes, SedeTipoTurno } from '@/components/tipos-turno/TiposTurnoSection'
@@ -537,6 +538,10 @@ export default function AjustesClient({ profile, obrasSociales, suscripcion, goo
         return
       }
     }
+    if (!telefonoValido(perfilForm.telefono)) {
+      setPerfilError(ERROR_TELEFONO)
+      return
+    }
     setPerfilLoading(true); setPerfilSaved(false)
     const supabase = createClient()
     const dniClean = perfilForm.dni.replace(/\D/g, '')
@@ -549,7 +554,7 @@ export default function AjustesClient({ profile, obrasSociales, suscripcion, goo
       // desde profesional_matriculas (ver migración 024). Guardarlas acá
       // pisaría ese valor sincronizado con lo que había al cargar la
       // pantalla.
-      telefono: perfilForm.telefono || null,
+      telefono: perfilForm.telefono.trim() || null,
       pais: perfilForm.pais || null,
       provincia: perfilForm.provincia || null,
       localidad: perfilForm.localidad || null,
